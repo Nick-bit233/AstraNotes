@@ -2,7 +2,7 @@
 // Keep one index per loaded score. Seeking is a lookup, including into long holds.
 const TAU=Math.PI*2, white='#fff9ff',ink='#190f30',aqua='#52e3ff',gold='#ffda55',orange='#ff8156'
 const unit=x=>Math.max(0,Math.min(1,x))
-const lanes=Array.from({length:8},(_,i)=>{
+export const lanes=Array.from({length:8},(_,i)=>{
   const a=(i+.5)*TAU/8
   return [Math.sin(a),-Math.cos(a)]
 })
@@ -27,7 +27,7 @@ function star(c,x,y,size,color,angle){
   circle(c,0,0,size*.27,ink)
   c.restore()
 }
-function field(c){
+export function field(c){
   const glow=c.createRadialGradient(0,0,15,0,0,287)
   glow.addColorStop(0,'#30264b');glow.addColorStop(1,'#100f1e')
   c.fillStyle=glow;c.fillRect(-280,-280,560,560)

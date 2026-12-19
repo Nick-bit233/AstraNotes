@@ -1,0 +1,53 @@
+.quick #sketch{color:#d8c4ff;background:#302846;border-color:#5e497f}
+.quick #sketch:hover{background:#42325f}
+#sketchCount{font:11px var(--mono);border-radius:5px;background:#584272;padding:2px 4px}
+#modal:has(#sketchbook){width:min(960px,96vw)}
+#modal:has(#sketchbook) #content{max-height:calc(96dvh - 145px);padding:16px 22px 12px}
+#sketchbook{display:grid;grid-template-columns:minmax(0,1fr) 298px;gap:22px}
+.skPaper{align-self:center;min-width:0}
+.skPens,.skTop,.skLine,#skColors,.skTabs{display:flex;align-items:center}
+.skPens{gap:3px;margin-bottom:10px;flex-wrap:wrap}
+.skPens button{padding:4px 8px;font-size:12px}
+#skColors{gap:3px}
+#skColors button{width:28px;height:28px;min-height:0;padding:4px;border:2px solid transparent;border-radius:50%}
+#skColors button:before{content:'';display:block;width:100%;height:100%;background:var(--pen);border-radius:50%}
+#skColors button[aria-pressed=true]{border-color:var(--pen)}
+#sketchbook #skWidth{width:auto;min-height:32px;padding:4px 7px;margin:0 0 0 8px;font-size:12px}
+#skCanvas{display:block;margin:auto;width:min(100%,max(350px,calc(94dvh - 220px)));aspect-ratio:1;border-radius:12px;touch-action:none;cursor:crosshair;user-select:none;box-shadow:0 0 0 1px #49405f}
+.skControls{align-self:start;min-width:0}
+.skTop{justify-content:space-between;min-height:32px}
+.skTop b{font-size:14px}
+#skCount{font:12px var(--mono)}
+.skLine{font-size:13px;color:#c9cfd8;gap:5px;margin:9px 0}
+#sketchbook .skLine label,.skLine>span{width:69px;margin:0;flex:none}
+.skLine>button{background:#322e47;min-width:34px}
+#sketchbook #skBar{min-height:32px;padding:4px 6px;margin:0;flex:1;text-align:center;font:14px var(--mono)}
+.skTabs{padding:3px;flex:1;gap:2px;background:#161422;border-radius:9px}
+.skTabs button{flex:1;color:var(--soft);min-height:28px;padding:3px 4px;font-size:12px}
+.skTabs [aria-pressed=true]{background:#493862;color:#efe8ff}
+#skHalf{margin-left:74px}
+#skRange{color:#a5ebdf;font:13px/1.6 var(--mono);margin-left:75px;white-space:pre-wrap}
+#sketchbook label[for=skNote]{margin:12px 0 4px}
+#skNote{resize:none;min-height:70px;font:inherit;font-size:13px;margin:0 0 9px}
+#skRemove{font-size:12px;color:#f5aac7;padding-right:0}
+#skThumbs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:5px 0 9px}
+#skThumbs button{border:1px solid #453f5c;display:grid;gap:1px;justify-content:stretch;overflow:hidden;padding:0;background:#171523;color:var(--soft)}
+#skThumbs button[aria-pressed=true]{border-color:var(--accent);background:#47355f;color:white}
+#skThumbs canvas{width:100%;aspect-ratio:1}
+#skThumbs span{font:11px/1.8 var(--mono);overflow:hidden;text-overflow:ellipsis}
+#skAdd{width:100%;margin-bottom:9px;color:#d6c5ff}
+.skControls>small{display:block}
+.skPrivacy{flex:1;min-width:200px}
+.user .skHistory{text-align:right;max-width:88%;white-space:pre-wrap;font-size:12px;color:var(--soft)}
+#attachments .skDetach{margin-left:-5px}
+@media(max-width:825px){
+  #sketchbook{grid-template-columns:minmax(0,1fr) 266px;gap:14px}
+  #sketchbook .skPens{justify-content:center}
+  #sketchbook .skPens .fill{display:none}
+}
+@media(max-width:685px){
+  #sketchbook{display:block}
+  .skControls{margin-top:14px}
+  #modal:has(#sketchbook) #content{padding:12px 14px;max-height:calc(94dvh - 180px)}
+  .skPrivacy{flex-basis:100%}
+}

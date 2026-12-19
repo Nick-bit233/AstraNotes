@@ -1,7 +1,7 @@
 // The project picker must start even when an editor module fails to load.
 const $=id=>document.getElementById(id)
 const draftLabel=status=>({paused:'草稿已暂停 · 可继续',interrupted:'草稿已中断 · 可恢复',review:'草稿待审核',running:'全曲创作中',pausing:'草稿暂停中',complete:'草稿已完成',stopped:'任务已结束'})[status]
-let positions,clamp,waveform,time
+let positions,clamp,waveform,time,sketch={count:0,attached:[]}
 
 const paths={
  plus:'M12 4v16M4 12h16',books:'M4 4v16M9 4v16M14 5l5 15M3 7h7',tools:'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z',
@@ -94,7 +94,10 @@ function configure(){
   $('connectLabel').textContent=selected?(viaCodex?'Codex · ':'API · ')+(profile?.model||setup.model):'API / 本地 Codex'
   $('models').classList.toggle('linked',selected)
   $('create').disabled=busy||desk.disabled.includes('rewrite')
-  $('notice').textContent=selected?'对话和谱面正文发往  '+(profile?.provider||setup.provider)+(vision?' · 视觉回传已开启':' · 对话不附音视频'):''
+  const count=sketch.attached.length
+  $('notice').textContent=selected?'对话、谱面'+(count?'及 '+count+' 张草图':'')+'发往 '+(profile?.provider||setup.provider)+(vision?' · 允许发送渲染帧':' · 不发送渲染帧'):
+    count?'已附草图，请选用支持图片输入的模型后发送':''
+  $('sketch').disabled=busy||!desk.sketchLimit
   for(const b of document.querySelectorAll('[data-action]'))b.disabled=busy||desk.disabled.includes(b.dataset.action)
   for(const key of ['models','homeLink','edit','export','send','engine','scope','paste','settings','pin','library'])$(key).disabled=busy
   $('knowledge').disabled=busy||desk.disabled.includes('knowledge')
@@ -116,6 +119,15 @@ $('engine').onchange=()=>{
 }
 function chips(){
   const area=$('attachments');area.replaceChildren()
+  $('sketchCount').hidden=!sketch.count
+  $('sketchCount').textContent=sketch.count
+  if(sketch.attached.length){
+    const edit=button('草图 · '+sketch.count+' 张',sketch.open,'','edit')
+    edit.title='编辑本组草图'
+    const detach=button('×',sketch.detach,'skDetach')
+    detach.title='从消息移除，保留暂存草图'
+    area.append(edit,detach)
+  }
   if(pinned!==null)area.append(button('位置 · '+stamp(pinned)+' ×',()=>{pinned=null;chips()}))
   if(quotedRange)area.append(button('范围 · '+(quotedRange.name||quotedRange.refs.join('–'))+' ×',()=>{quotedRange=null;chips()}))
   if(reference)area.append(button('参考 · '+reference.slice(0,22)+' ×',()=>{reference='';chips()}))
@@ -148,6 +160,13 @@ async function load(){
   desk=info;m=desk.meta
   // Only enable resize-driven redraw once the grid is available.
   grid=positions(desk.positions,m.duration);s=desk.state
+  if(desk.sketchLimit){
+    const {sketchbook}=await import('./sketch.js')
+    sketch=sketchbook({$,dialog,modal,button,stop,toast,limit:desk.sketchLimit,
+      scoreKey:()=>[pid,desk.revision,candidate||'saved'].join('.'),
+      location:()=>({grid,bar:quotedRange?.start??range?.start??bar(pinned??position)}),
+      changed:()=>{chips();configure()}})
+  }else $('sketch').title='服务重启后可以使用草图转谱'
   soundOn=localStorage.getItem('ndua.sfx')!=='off'
   // An older server can keep serving these files while a long draft is running.
   if(desk.nativePreview&&window.chrome?.webview){
@@ -304,7 +323,7 @@ function panel(){
 function chooseScore(id,t){
   candidate=id;range=null;quotedRange=null;pinned=null;simai=''
   position=clamp(t,0,m.duration-.001)
-  chips();resetRender()
+  chips();configure();resetRender()
 }
 async function resetRender(){
   if(!live&&!native)return original()
@@ -482,6 +501,12 @@ function display(e){
   const u=userEntry(e.prompt||titles[e.action]||'工具调用',e.revision,e.cursor,
     e.selection&&[e.selection.start,e.selection.end])
   if(e.reference)u.append(el('small','引用 · '+e.reference.slice(0,72)))
+  if(e.sketches?.length){
+    const details=el('details','','skHistory')
+    details.append(el('summary','草图 · '+e.sketches.length+' 张 · '+e.sketches[0].start+' 起'))
+    for(const row of e.sketches)details.append(el('div','#'+row.image+'　'+row.start+' → '+row.end+(row.description?'　'+row.description:'')))
+    u.append(details)
+  }
   const a=article((e.engine==='local'?'本地工具':e.engine)+' · '+(titles[e.action]||'工具'),e.created)
   const reply=el('p','',e.error?'warning':'')
   for(const piece of String(e.reply).split(/((?<![a-z0-9])(?:B\d+:\d+(?:\.\d+)?|C\d+)(?![a-z0-9]))/ig)){
@@ -536,7 +561,7 @@ function display(e){
         row.append(button('预览候选谱',()=>{
           if(busy)return
           let t=e.at??position
-          if(e.selection)try{t=positions(desk.positions,m.duration).resolve(e.selection.start)}catch{}
+          if(e.selection&&!e.sketches)try{t=positions(desk.positions,m.duration).resolve(e.selection.start)}catch{}
           chooseScore(e.proposal,t)
         },'secondary'))
         if(!drafting)row.append(button('应用改稿',()=>confirmDecision(e.proposal),'primary'))
@@ -575,6 +600,15 @@ function progressList(steps){
 async function send(action='auto'){
   if(busy||!s||(!live&&!native))return
   let prompt=message.value.trim()
+  const drawing=sketch.attached.length>0
+  if(drawing){
+    if(simai)return toast('草图和临时 Simai 不能同时发送，请移除其中一项')
+    if(action!=='auto')return toast('请点发送生成候选谱，或先移除草图再使用快捷工具')
+    if(desk.disabled.includes('rewrite')||desk.disabled.includes('muri'))return toast('请在记忆与工具中启用生成候选谱和 MiaCode 无理检测')
+    if($('engine').value!=='llm')return $('models').click()
+    if(profile?.vision===false)return toast('所选 Codex 模型不支持图片，请切换模型')
+    if(!prompt)prompt='参考草图编写或修改标注范围内的谱面。'
+  }
   if(!prompt&&action==='auto'&&!simai)return
   if(simai&&action==='auto')action=/片段|视频|\/clip/.test(prompt)?'clip':'frame'
   if(candidate&&action==='rewrite')return toast('请先应用候选稿或切回原谱')
@@ -584,6 +618,9 @@ async function send(action='auto'){
   stop()
   const body={...opts,...providerFields(),engine:$('engine').value,
     vision,action,prompt,reference,candidate,background:true}
+  if(drawing){
+    try{body.sketches=sketch.payload()}catch(ex){return toast(ex.message)}
+  }
   if(simai)Object.assign(body,{simai,first,slot})
   if(pinned!==null)body.at=pinned
   else if(!quotedRange&&(action==='frame'||action==='clip'||/^\/(frame|clip)$/i.test(prompt)))
@@ -658,7 +695,8 @@ async function watchTurn(info){
     const event=info.event
     pending.remove();doing.remove()
     if(!desk.events.some(e=>e.id===event.id)){desk.events.push(event);display(event)}
-    if(!event.error){
+    if(!event.error&&(!event.sketches||event.proposal)){
+      if(event.sketches&&event.revision===desk.revision&&event.candidate===candidate)sketch.clear()
       message.value='';pinned=null;quotedRange=null;reference='';simai='';chips()
     }
     scroll()
@@ -808,14 +846,15 @@ $('models').onclick=()=>{
     '<p id="provider"></p><div id="custom"><label>Base URL<input id="base" type="url" placeholder="https://…/v1"></label><label>模型 ID<input id="name" maxlength="128" placeholder="模型名称"></label><label>API Key<input id="secret" type="password" autocomplete="off" placeholder="仅保存在服务进程内存中"></label></div>'+
     '<div id="codexBox"><div class="row"><label>本机可用模型<select id="codexChoice" disabled></select></label><button type="button" class="secondary" id="detect">重新检测</button></div><p id="codexStatus"></p></div>'+
     '<label><input type="checkbox" id="vision">允许模型查看 MiaCode 渲染帧</label>'+
-    '<p>项目对话会发送消息、谱面正文、记忆和引用。开启对话视觉后会发送截图。整曲任务另行确认音频、BGA 和回放画面的发送范围。</p>'+
+    '<p>项目对话会发送消息、谱面正文、记忆和引用。主动附上的草图会随消息发送，需要支持图片输入的模型。上方开关只控制渲染帧。整曲任务另行确认音频、BGA 和回放画面的发送范围。</p>'+
     '<p id="connectionInfo"></p>','保存并选用',async()=>{
       const mode=$('connection').value,old=profile
       let next=null
       if(mode==='codex'){
         const model=$('codexChoice').value
         if(!model||$('codexChoice').disabled)throw Error('请先确认 Codex 已登录且可以选择模型')
-        next={kind:'codex',model,provider:'Codex · ChatGPT',audio:$('codexChoice').selectedOptions[0].dataset.audio==='true'}
+        const modes=$('codexChoice').selectedOptions[0].dataset
+        next={kind:'codex',model,provider:'Codex · ChatGPT',audio:modes.audio==='true',vision:modes.vision==='true'}
       }else if(mode==='custom'){
         next=await api('/api/profile',{base:$('base').value,model:$('name').value,key:$('secret').value})
       }else if(!setup.ready)throw Error('尚未配置环境变量，请选用其他连接方式')
