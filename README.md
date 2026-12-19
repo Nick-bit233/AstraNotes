@@ -6,7 +6,13 @@
 
 ![AstraNotes 工程首页](docs/welcome.png)
 
-## 安装
+## Windows 原生桌面版
+
+已有 Windows x64 试用包时，完整解压后启动 AstraNotes.exe。首次使用按提示选择 MiaCode 2.0.1 的主程序。试用包包含 Qt 和 Python 运行环境，使用者无需编译。详见[桌面版安装、开发与打包](docs/desktop.md)。
+
+桌面版使用 MiaCode 自身的 Qt Quick 场景、皮肤和判定音，WebView2 负责工作台界面。谱面随原曲实时播放，支持空谱、切换候选稿和逐帧定位。工具调用的取帧和视频导出独立运行。
+
+## 从源码安装
 
 以 **Windows x64 和 Python 3.11** 为例。在 PowerShell 中操作，先将 [FFmpeg 和 FFprobe](https://ffmpeg.org/download.html) 加入 `PATH`。FFmpeg 需要支持 `libmp3lame` 和 `libx264`。
 
@@ -19,7 +25,7 @@ $py = ".\.venv\Scripts\python.exe"
 & $py app.py --open
 ```
 
-之后可以双击 `Start-AstraNotes.cmd`。默认地址为 [127.0.0.1:8765](http://127.0.0.1:8765/)，端口占用时加 `--port 8766`。下文沿用上面的 `$py`，重新打开终端时请在仓库根目录重新赋值。
+之后可以双击 `Start-AstraNotes.cmd`。启动脚本优先打开本地已构建的桌面版。浏览器版默认地址为 [127.0.0.1:8765](http://127.0.0.1:8765/)，端口占用时加 `--port 8766`。下文沿用上面的 `$py`，重新打开终端时请在仓库根目录重新赋值。
 
 <details>
 <summary>第一次打开</summary>
@@ -37,6 +43,8 @@ $py = ".\.venv\Scripts\python.exe"
 | 需要的功能 | 还要准备 |
 | --- | --- |
 | 导入、试听、编辑与保存草稿 | 上面的基础环境即可 |
+| 桌面版原生全曲预览 | Windows x64 桌面程序、WebView2 运行时、完整的 MiaCode 2.0.1 |
+| 浏览器版全曲预览 | MiaCode 时间轴组件，随 MuriDump 一起构建。判定音使用本机 MiaCode 安装目录的 `assets/SFX` |
 | 面板检查与 ZIP 导出 | MiaCode MuriDump |
 | 取帧、片段回放与自动创作 | MiaCode 2.0.1，自动创作还需要 MuriDump 和支持图像的模型 |
 | 参考编排与手顺复核 | 本地片段索引、MaiPlay 和启用的手部工具 |
@@ -104,7 +112,11 @@ Test-Path $env:NDUA_MIACODE
 
 ![AstraNotes 工作台，左侧切换工程，中间复核选区，右侧查看谱面和波形](docs/studio.png)
 
-拖动波形选择小节，双击清除。点击拍位可以按小节、拍或 Combo 定位。小节和 Combo 包含两端，拍位范围不含结束拍。
+点击播放或按空格，从当前拍位连续播放至曲末。空谱只播放原曲。点击波形跳转，拖动选择小节，双击清除。点击拍位可以按小节、拍或 Combo 定位。小节和 Combo 包含两端，拍位范围不含结束拍。
+
+桌面版的谱面由 MiaCode 原生渲染。浏览器版使用 MiaCode 的 Simai 解析、首拍偏移和滑轨坐标，按原曲时钟绘图。取帧和片段工具仍用 MiaCode 导出，结果默认折叠。已有 MuriDump 构建目录时，运行 `tools\build_preview.cmd` 可补建浏览器版时间轴组件。也可用 `NDUA_MIACODE_TIMELINE` 指定 `preview_timeline.exe`。只有旧版 MuriDump 时可读取基本音符和轨迹，部分修饰符不会显示。
+
+选用模型后直接输入改谱要求。对话会显示执行步骤和耗时，可随时停止本轮。已经发送的请求仍可能产生服务商费用。生成的候选谱可以预览、另存或放弃，确认应用才会替换当前版本。在下一次修改前可从同一条消息撤销改稿。
 
 | 在「本地工具」输入 | 用途 |
 | --- | --- |
@@ -162,6 +174,7 @@ $env:NDUA_STEM_PYTHON = (Resolve-Path .\.venv-stems\Scripts\python.exe).Path
 & $py -m pip install playwright
 & $py -m playwright install chromium
 & $py -B -m tests.projects_smoke
+& $py -B -m tests.interaction_smoke
 & $py -B -m tests.studio_smoke
 & $py -B -m tests.practice_smoke
 ```

@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from . import turns
 
 ENDPOINT = 'codex://local'
 DEFAULT_MODEL = 'gpt-6.3-astra'
@@ -102,7 +103,8 @@ class Server:
             self.cwd = self.tmp.name
             exe = executable()
             env = environment()
-            status = subprocess.run(
+            turns.report('检查本机 Codex 登录状态')
+            status = turns.run(
                 [exe, 'login', 'status'],
                 env=env,
                 cwd=self.cwd,
@@ -136,6 +138,7 @@ class Server:
                 target=_read, args=(self.proc.stdout, self.messages), daemon=True
             )
             self.reader.start()
+            turns.track(self.proc)
             self.call(
                 'initialize', {'clientInfo': {'name': 'ndua', 'title': 'AstraNotes', 'version': '0.2.0'}}
             )
@@ -150,6 +153,7 @@ class Server:
 
     def close(self):
         if self.proc:
+            turns.track(None)
             try:
                 self.proc.stdin.close()
             except OSError:
@@ -174,6 +178,7 @@ class Server:
             raise ValueError('Codex 子进程已退出') from e
 
     def receive(self):
+        turns.check()
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise ValueError('Codex 等待超时，已停止此次临时会话')
@@ -181,6 +186,7 @@ class Server:
             msg = self.messages.get(timeout=remaining)
         except queue.Empty:
             raise ValueError('Codex 等待超时，已停止此次临时会话') from None
+        turns.check()
         if not isinstance(msg, dict):
             raise ValueError('Codex 未返回完整的 JSON-RPC 响应')
         if 'id' in msg and 'method' in msg:
@@ -189,6 +195,8 @@ class Server:
         p = msg.get('params') or {}
         if method == 'model/rerouted':
             raise ValueError('Codex 发生模型重路由，未采纳结果')
+        if method == 'error' and p.get('willRetry'):
+            turns.report('Codex 连接中断，正在重试')
         if method == 'error' and not p.get('willRetry'):
             raise ValueError(_failure(p.get('error')))
         if method in ('item/started', 'item/completed'):
@@ -196,8 +204,14 @@ class Server:
             if kind not in ('userMessage', 'agentMessage', 'reasoning'):
                 label = kind if isinstance(kind, str) and re.fullmatch(r'[A-Za-z0-9_]{1,64}', kind) else 'unknown'
                 raise ValueError(f'检测到非对话操作（{label}），已停止 Codex 调用')
+            if method == 'item/started' and kind == 'reasoning':
+                turns.report('Codex 正在分析请求')
+            if method == 'item/started' and kind == 'agentMessage':
+                turns.report('Codex 正在生成回复')
             if method == 'item/completed':
                 self.types.append(kind)
+        if method == 'item/agentMessage/delta' and turns.current.get():
+            turns.current.get().chars += len(p.get('delta') or '')
         if method == 'thread/tokenUsage/updated':
             usage = p.get('tokenUsage', {}).get('total', {})
             self.usage = {k: v for k, v in usage.items() if isinstance(v, int)}
@@ -285,6 +299,7 @@ class Server:
             if not listed.get('audio') or not audio.startswith('data:audio/wav;base64,'):
                 raise ValueError('Codex 所选模型不支持 WAV 输入')
             content.append({'type': 'audio', 'url': audio})
+        turns.report('已连接 Codex，发送本轮上下文')
         turn = self.call('turn/start', {'threadId': self.thread_id, 'input': content, 'model': model,
                                        **({'serviceTier':service_tier} if service_tier else {}),
                                        **({'effort': effort} if effort else {})})
@@ -297,6 +312,10 @@ class Server:
                 continue
             if msg.get('method') == 'item/completed' and p.get('turnId') == turn_id:
                 item = p['item']
+                if item['type'] == 'agentMessage' and item.get('phase') == 'commentary':
+                    summary = str(item.get('text') or '').strip()
+                    if summary and '<think' not in summary.lower() and not summary.startswith(('{', '```')):
+                        turns.report('Codex · ' + summary[:240])
                 if item['type'] == 'agentMessage' and item.get('phase') != 'commentary':
                     answer = item.get('text', '')
             if msg.get('method') == 'turn/completed' and p['turn']['id'] == turn_id:

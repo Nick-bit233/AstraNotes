@@ -26,12 +26,7 @@ export function mount(ctx){
   const {$,api,post,el,button,dialog,modal,toast,stop,present,locate,stamp,setup,pid,desk,m,providerFields,rememberModel,selectProject,configure,feed,article,provider,refresh}=ctx
   let job=desk.goal,active=job?.status==='running',waiting=false,last='',historyCount=0,timer
   const hasJob=()=>!!job&&!['stopped','complete'].includes(job.status)
-  function modelReady(){
-    if($('engine').value!=='llm'){$('models').click();return false}
-    return true
-  }
   function start(){
-    if(!modelReady())return
     stop()
     const fork=Boolean(job||desk.requiresCopy||desk.events.length||desk.state.simai.trim())
     const codex=provider()?.kind==='codex'
@@ -94,7 +89,28 @@ export function mount(ctx){
     $('useStems').checked=!$('useStems').disabled&&mode.value!=='off'
     $('useLyrics').disabled=!desk.lyricsAvailable
     $('lyricsHint').textContent=desk.lyricsAvailable?'':'未安装歌词识别模型'
-    $('target').textContent=(codex?'Codex · ':'API · ')+(provider()?.model||setup.model)
+    if($('engine').value==='llm'){
+      $('target').textContent=(codex?'Codex · ':'API · ')+(provider()?.model||setup.model)
+    }else{
+      $('target').textContent='请先选择模型。连接后可继续设置创作目标，确认后才会启动。'
+      const next=$('buttons').querySelector('[type=submit]')
+      next.type='button';next.textContent='选择模型并继续'
+      $('form').onsubmit=e=>{e.preventDefault();next.click()}
+      next.onclick=()=>{
+        const saved=Array.from($('content').querySelectorAll('textarea,input,select'),x=>[x.id,x.value,x.checked])
+        $('models').click()
+        modal.addEventListener('close',()=>{
+          start()
+          for(const [id,value,checked] of saved){
+            const x=$(id)
+            if(!x||x.disabled||id==='imageShare'||id==='audioShare')continue
+            x.value=value
+            if(x.type==='checkbox')x.checked=checked
+            x.onchange?.();x.oninput?.()
+          }
+        },{once:true})
+      }
+    }
     $('brief').value=$('message').value.trim()||'根据音乐与画面创作一份完整的舞萌 MASTER 谱面。自主决定采音、手法、编排和等级，复核并修改到满意。'
     $('audioShare').checked=codex&&provider()?.audio!==false
     $('audioShare').disabled=codex&&provider()?.audio===false
@@ -583,6 +599,5 @@ export function mount(ctx){
   }
   $('edit').onclick=editor
   taskBox();timeline()
-  if(job&&job.preview&&!desk.movie&&!new URLSearchParams(location.search).has('at'))present(job.preview.movie,'最近复核')
   if(job)refreshTask()
 }

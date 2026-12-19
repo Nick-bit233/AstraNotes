@@ -13,7 +13,7 @@ import threading
 import time
 import uuid
 
-from . import chart
+from . import chart, turns
 
 EXE = Path(os.getenv('NDUA_MIACODE', chart.TOOLS / 'MiaCode_2.0.1_win_x64' / 'app' / 'MiaCode.exe'))
 FPS, SIZE = 30, 640
@@ -33,7 +33,7 @@ def run(cmd, cwd, timeout=40):
         if not any(x in k.upper() for x in ('API_KEY', 'AUTH_TOKEN', 'PASSWORD', 'SECRET'))
     }
     env.update(MIACODE_LOG_DIR=str(cwd), MIACODE_DEBUG='0')
-    proc = subprocess.run(
+    proc = turns.run(
         cmd,
         cwd=cwd,
         env=env,
@@ -262,6 +262,7 @@ def preview(
     if not gate.acquire(timeout=165):
         raise ValueError('渲染队列繁忙，请稍后重试')
     try:
+        turns.check()
         key = media_key(folder)
         # In 2.0.1 a partial export advances the PV through the 1.5s frozen preroll.
         # Reuse only zero-origin footage with video; no shifts of the user's media.

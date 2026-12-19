@@ -66,15 +66,22 @@
     <button id="export" class="primary"><i data-icon="out"></i>导出</button>
   </header>
   <section id="mission" hidden></section>
+  <section id="welcome" hidden aria-label="空白工程引导">
+    <h2><i data-icon="spark"></i>从空白谱面开始</h2>
+    <p>推荐使用「创作完整草稿」，由 AI 生成全曲谱面供参考。完整生成会消耗较多 Token，请按需选择。也可以直接和 AI 对话，一步一步创作。</p>
+    <div class="row"><button class="primary" id="startDraft">开始全流程创作</button><button id="dismissWelcome">关闭此消息</button></div>
+  </section>
   <section id="feed" aria-label="工程对话" aria-live="polite"></section>
   <section id="compose">
+    <div id="turnProgress" class="row" hidden>
+      <div class="fill"><b id="turnPhase" role="status"></b><small id="turnTime"></small></div>
+      <button id="stopTurn" type="button">停止生成</button>
+    </div>
     <div class="quick">
       <button data-action="frame"><i data-icon="frame"></i>取当前帧</button>
-      <button data-action="clip"><i data-icon="movie"></i>渲染片段</button>
       <button id="sources"><i data-icon="disc"></i>分轨试听</button>
       <button id="motion"><i data-icon="sliders"></i>双手模拟</button>
       <button data-action="review"><i data-icon="check"></i>审查</button>
-      <button data-action="rewrite"><i data-icon="spark"></i>对话改谱</button>
     </div>
     <div class="composer">
       <div id="attachments"></div>
@@ -99,12 +106,13 @@
       <button id="bgMode">原始素材</button>
       <button id="codeMode">谱面文本</button>
       <div class="fill"></div>
-      <button id="prewarm" title="渲染当前完整谱面">预渲染</button><button id="full" title="全屏预览"><i data-icon="expand"></i></button>
+      <button id="sfx" title="切换判定音" aria-pressed="true">判定音</button><button id="full" title="全屏预览"><i data-icon="expand"></i></button>
     </div>
     <div id="stage">
-      <video id="video" playsinline preload="auto"></video>
+      <canvas id="live" aria-label="全曲实时谱面"></canvas>
+      <video id="video" playsinline preload="auto" hidden></video>
       <img id="still" alt="MiaCode 渲染帧" hidden>
-      <div id="empty" hidden><i data-icon="disc"></i><p id="emptyMessage"></p><button class="primary" id="makePreview">渲染当前位置</button></div>
+      <div id="empty" hidden><i data-icon="disc"></i><p id="emptyMessage"></p></div>
       <pre id="source" hidden></pre>
     </div>
     <audio id="audio" preload="metadata"></audio>

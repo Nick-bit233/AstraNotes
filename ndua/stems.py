@@ -12,7 +12,7 @@ import subprocess
 import wave
 import numpy as np
 
-from . import media, perception, storage
+from . import media, perception, storage, turns
 
 STEMS = ('vocals', 'drums', 'bass', 'other')
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +45,7 @@ def ready(folder):
 def ensure(folder):
     folder = folder.resolve()
     with gate:
+        turns.check()
         d = folder / 'stems'
         if ready(folder):
             return storage.read(d / 'index.json')
@@ -64,7 +65,7 @@ def ensure(folder):
             env['PATH'] = os.pathsep.join(
                 [str(PYTHON.parent), str(PYTHON.parent / 'Library/bin'), env.get('PATH', '')]
             )
-            proc = subprocess.run(
+            proc = turns.run(
                 [
                     str(PYTHON),
                     '-B',
@@ -87,6 +88,7 @@ def ensure(folder):
             index['source'] = before
             features = {}
             for name in STEMS:
+                turns.check()
                 path = work / (name + '.wav')
                 with wave.open(str(path), 'rb') as f:
                     if f.getnframes() != index['samples'] or f.getframerate() != index['rate']:

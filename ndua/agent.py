@@ -5,7 +5,7 @@ import os
 import re
 from urllib.parse import urlsplit
 import requests
-from . import codex_client
+from . import chat_http, codex_client
 
 
 def settings():
@@ -143,7 +143,7 @@ def complete(
             info['requested_effort'] = effort
         headers = {'Authorization': 'Bearer ' + key} if key else {}
         try:
-            res = requests.post(
+            res = chat_http.post(
                 base + '/chat/completions',
                 headers=headers,
                 json=dict(

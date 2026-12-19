@@ -107,6 +107,8 @@ def index(asset='studio.html'):
         'onsets.js',
         'studio.css',
         'studio.js',
+        'timeline.js',
+        'native.js',
         'direct.js',
         'practice.js',
         'knowledge.js',

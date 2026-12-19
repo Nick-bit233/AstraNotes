@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import threading
 
-from . import chart
+from . import chart, turns
 
 LOCAL = Path(__file__).resolve().parents[1] / '.local'
 BRIDGE = Path(os.getenv('NDUA_MAIPLAY', LOCAL / 'maiplay/Ndua.MaiPlay.dll'))
@@ -29,7 +29,7 @@ def _run(text, first):
            if not any(s in k.upper() for s in ('API_KEY', 'AUTH_TOKEN', 'PASSWORD', 'SECRET'))}
     env['DOTNET_CLI_TELEMETRY_OPTOUT'] = '1'
     try:
-        proc = subprocess.run(
+        proc = turns.run(
             [HOST, str(BRIDGE.resolve())], cwd=BRIDGE.resolve().parent,
             input=json.dumps(dict(Text=text, First=first)).encode(), env=env,
             capture_output=True, timeout=120,

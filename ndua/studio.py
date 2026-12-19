@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import uuid
 
 from flask import abort, jsonify, request, send_file
+from werkzeug.exceptions import HTTPException
 import requests
 
 from .storage import read, write
@@ -32,12 +33,15 @@ from . import (
     segments,
     patterns,
     positions,
+    timeline,
+    turns,
 )
 
 CATALOG = 'https://maimai.sega.jp/data/maimai_songs.json'
 TOOLS = ('frame', 'clip', 'review', 'rewrite', 'search', 'muri', 'hands', 'stem', 'knowledge')
 sessions = {}
 turn_locks = {}
+latest_turn = {}
 state_lock = threading.RLock()
 
 
@@ -226,12 +230,24 @@ def register(app, project, write_state, project_lock, data_root):
             abort(404)
         return send_file(target, conditional=True, etag=False)
 
+    @app.get('/api/preview/sound/<name>')
+    def preview_sound(name):
+        if name not in timeline.SOUNDS:
+            abort(404)
+        path = miacode.EXE.parent.parent / 'assets' / 'SFX' / (name + '.wav')
+        if not path.is_file():
+            abort(404)
+        return send_file(path, mimetype='audio/wav')
+
     @app.get('/api/desk/<pid>')
     def desk(pid):
         folder = project(pid)
         record = read(folder / 'project.json')
         meta = read(folder / 'analysis.json')
-        ws = workspace(folder)
+        with state_lock:
+            ws = workspace(folder)
+            turn = latest_turn.get(folder)
+            active_turn = turn.snapshot() if turn and turn.status == 'running' else None
         saved = record['state']
         state = chart.clean(saved, meta['duration'])
         movie = None
@@ -264,7 +280,12 @@ def register(app, project, write_state, project_lock, data_root):
             revision=record['revision'],
             meta=meta,
             **ws,
+            activeTurn=active_turn,
             renderer=bool(miacode.available()),
+            nativePreview=app.config.get('NATIVE_PREVIEW', False),
+            timelineAvailable=timeline.EXE.is_file() or chart.muri_available(),
+            sounds=[name for name in timeline.SOUNDS
+                    if (miacode.EXE.parent.parent / 'assets' / 'SFX' / (name + '.wav')).is_file()],
             stemAvailable=stems.available(),
             lyricsAvailable=lyrics.available(),
             segmentAvailable=segments.available(folder.parent/'knowledge'),
@@ -382,6 +403,17 @@ def register(app, project, write_state, project_lock, data_root):
     def desktop_action(pid, action):
         folder = project(pid)
         req = request.get_json()
+        if action == 'preview-score':
+            meta, state = resolve(folder, req)
+            return jsonify(state=state, positions=score_index(folder, meta, state).public(),
+                           simai=chart.maidata(state, meta['duration']))
+        if action == 'timeline':
+            meta, state = resolve(folder, req)
+            data = timeline.build(state['simai'], state['first'])
+            if req.get('candidate'):
+                data.update(positions=score_index(folder, meta, state).public(),
+                            simai=chart.maidata(state, meta['duration']))
+            return jsonify(data)
         if action in ('hands', 'stem'):
             if action in workspace(folder)['disabled']:
                 abort(403, description='本项目已禁用该工具')
@@ -427,11 +459,30 @@ def register(app, project, write_state, project_lock, data_root):
         ):
             with project_lock, state_lock:
                 return control(folder, action, req, write_state)
+        if action in ('turn-status', 'turn-stop'):
+            with state_lock:
+                turn = latest_turn.get(folder)
+                if not turn or req.get('turn') != turn.id:
+                    abort(404, description='这轮对话已结束或服务已重启，请刷新查看已保存的记录')
+                if action == 'turn-stop':
+                    turn.finish('cancelled')
+                return jsonify(turn.snapshot())
         if action == 'turn':
             with state_lock:
                 gate = turn_locks.setdefault(pid, threading.Lock())
             if not gate.acquire(blocking=False):
                 abort(409, description='对话处理中')
+            if req.get('background') is True:
+                turn = turns.Turn(state_lock, gate, str(req.get('prompt', ''))[:4000], req.get('at', 0))
+                with state_lock:
+                    latest_turn[folder] = turn
+                    try:
+                        threading.Thread(target=run_background, args=(turn, folder, req, app.logger),
+                                         daemon=True).start()
+                    except Exception:
+                        turn.finish('failed', error='对话未能启动')
+                        raise
+                    return jsonify(turn.snapshot())
             try:
                 return jsonify(run_turn(folder, req))
             finally:
@@ -465,6 +516,22 @@ def register(app, project, write_state, project_lock, data_root):
                 ),
                 revision=req['revision'],
             )
+        if action == 'undo-decision':
+            with project_lock, state_lock:
+                record = assert_editable(folder, req)
+                ws = workspace(folder)
+                prop = next((e for e in ws['events'] if e.get('proposal') == req.get('candidate')
+                             and e.get('decision') == 'applied' and e.get('undoRevision') == record['revision']), None)
+                if not prop or not re.fullmatch('[0-9a-f]{32}', prop['proposal']):
+                    abort(409, description='版本已变化，无法撤销这次改稿')
+                saved = read(folder / 'manual-history' / f"{record['revision']-1:05}.json")
+                if not saved or saved['revision'] != prop['revision'] or saved['revision'] + 1 != record['revision']:
+                    abort(409, description='缺少匹配的改稿前版本')
+                archive_manual(folder)
+                write_state(folder, saved['state'], record['revision'] + 1)
+                prop['decision'] = 'undone'
+                write(folder / 'studio.json', ws)
+                return jsonify(ok=True)
         if action == 'decision':
             with project_lock, state_lock:
                 ws = workspace(folder)
@@ -498,6 +565,7 @@ def register(app, project, write_state, project_lock, data_root):
                     archive_manual(folder)
                     write_state(folder, chart.clean(state, meta['duration']), req['revision'] + 1)
                     prop['decision'] = 'applied'
+                    prop['undoRevision'] = req['revision'] + 1
                 else:
                     prop['decision'] = 'discarded'
                 write(folder / 'studio.json', ws)
@@ -772,10 +840,29 @@ CHAT_PRIORITY = (
 
 def chat_reply(instruction, context, config, images=()):
     """All interactive calls use the user's current brief, independent of automatic sessions."""
-    return agent.complete(CHAT_PRIORITY + instruction, context, config, images)
+    turns.report('等待模型回复 · ' + config[1])
+    result = agent.complete(CHAT_PRIORITY + instruction, context, config, images)
+    turns.report('已收到模型回复，检查返回内容')
+    return result
+
+
+def run_background(turn, folder, req, logger):
+    token = turns.current.set(turn)
+    try:
+        run_turn(folder, req)
+    except turns.Cancelled:
+        pass
+    except (HTTPException, ValueError) as exc:
+        turn.finish('failed', error=exc.description if isinstance(exc, HTTPException) else str(exc))
+    except Exception:
+        logger.exception('对话后台任务异常')
+        turn.finish('failed', error='本轮对话未完成，请查看服务日志')
+    finally:
+        turns.current.reset(token)
 
 
 def run_turn(folder, req):
+    turns.report('读取工程版本、拍位与选区')
     meta, state = resolve(folder, req)
     ws = workspace(folder)
     grid = score_index(folder, meta, state)
@@ -819,6 +906,7 @@ def run_turn(folder, req):
             selectedBars=[req.get('start'), req.get('end')],
         )
         if is_model:
+            turns.report('整理谱面、采音参考和对话上下文')
             ref=onsets.status(folder,read(folder/'goal.json'))
             if ref:
                 bounds=grid.window(*req['selection']) if selection else (0,meta['duration'])
@@ -875,6 +963,10 @@ def run_turn(folder, req):
         event['action'] = verb
         if verb in ws['disabled']:
             raise ValueError('该工具已被禁用')
+        tools = dict(knowledge='检索本机谱面资料库', search='查找曲目', rewrite='准备候选谱',
+                     hands='模拟双手动作', stem='提取音频分轨', review='审查当前谱面')
+        if verb in tools:
+            turns.report(tools[verb])
         if verb in ('frame', 'clip'):
             at = grid.resolve(result.get('at', at))
             seconds = float(result.get('seconds', req.get('seconds', 4)))
@@ -884,6 +976,8 @@ def run_turn(folder, req):
                 if not 0 < seconds <= 15.00001:
                     raise ValueError('渲染片段需在 15 秒内，请缩短拍数')
                 seconds = min(15, seconds)
+            turns.report('MiaCode · ' + grid.label(at) +
+                         (' 取帧' if verb == 'frame' else f' 渲染 {seconds:.2f} 秒片段'))
             event['media'] = miacode.preview(
                 folder,
                 meta,
@@ -903,6 +997,7 @@ def run_turn(folder, req):
                 item = event['media']
                 frames = []
                 for frac in [0] if verb == 'frame' else [0, 0.5, 0.9]:
+                    turns.report(f'MiaCode · 提取第 {len(frames)+1} 张观察帧')
                     pos = item['start'] + math.floor(item['frames'] * frac) / item['fps']
                     ref = miacode.preview(
                         folder,
@@ -968,6 +1063,7 @@ def run_turn(folder, req):
             if right is None:
                 right = min(meta['duration'], grid.seconds(grid.beat(grid.resolve(left)) + 16))
             a, b = grid.window(left, right)
+            turns.report(tools[verb] + ' · ' + grid.label(a) + ' – ' + grid.label(b))
             context['toolRange'] = grid.selection([left, right])
             event['at'] = a
             if verb == 'hands':
@@ -1019,6 +1115,7 @@ def run_turn(folder, req):
                     )
                 chart.safe(result['text'])
                 state = chart.clean(dict(state, simai=result['text']), meta['duration'])
+            turns.report('校验 Simai 语法并运行 MiaCode 无理检测')
             check = chart.check(state, meta['duration'])
             report_grid = score_index(folder, meta, state) if verb == 'rewrite' else grid
             report_grid.diagnostics(check.get('muri'))
@@ -1032,11 +1129,6 @@ def run_turn(folder, req):
                 if check['errors']:
                     event['reply'] += '\n请检查执行记录，未写回。'
                 else:
-                    (folder / 'proposals').mkdir(exist_ok=True)
-                    write(
-                        folder / 'proposals' / (event['id'] + '.json'),
-                        dict(revision=req['revision'], state=state),
-                    )
                     event['proposal'] = event['id']
             else:
                 event['reply'] = ' / '.join(check['errors']) or check['muri']['log']
@@ -1058,5 +1150,17 @@ def run_turn(folder, req):
     except (ValueError, KeyError, TypeError, OSError, subprocess.TimeoutExpired) as exc:
         event.update(error=True, reply=str(exc)[:400])
     event['position'] = grid.label(event['at'])
-    store_event(folder, event)
+    # Stop and commit are mutually exclusive. A late reply cannot create a proposal.
+    with state_lock:
+        turns.check()
+        turn = turns.current.get()
+        if turn:
+            event['progress'] = turn.steps.copy()
+        if event.get('proposal'):
+            (folder / 'proposals').mkdir(exist_ok=True)
+            write(folder / 'proposals' / (event['id'] + '.json'),
+                  dict(revision=req['revision'], state=state))
+        store_event(folder, event)
+        if turn:
+            turn.finish('done', event=event)
     return event

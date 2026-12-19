@@ -22,7 +22,9 @@ const modal=$('modal'),audio=$('audio'),video=$('video'),feed=$('feed'),message=
 let grid,pid,desk,s,m,setup,position=0,range=null,candidate=null,view='render',shown=null
 let pinned=null,reference='',simai='',first=0,slot='',rate=1,playing=false,busy=false,drag=null,requestId=0
 let profile=null,vision=false,opts={},toastTimer
-let modelRequest=0,lastEngine='local'
+let lastEngine='local',live,native,loadedKey='',liveLabel='',soundOn=localStorage.getItem('ndua.sfx')!=='off'
+const charts=new Map()
+const blank={notes:[],paths:{}}
 function providerFields(){
   return profile?.kind==='codex'?{connection:'codex',codexModel:profile.model}:{connection:'api',profile:profile?.id}
 }
@@ -53,18 +55,18 @@ function toast(msg){
   $('toast').textContent=msg;$('toast').hidden=false
   clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4300)
 }
-async function api(url,body){
-  const opt={}
+async function api(url,body,signal){
+  const opt={signal}
   if(body){
     opt.method='POST';opt.headers={'X-NDUA':'1'}
     if(body instanceof FormData)opt.body=body
     else{opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body)}
   }
   const res=await fetch(url,opt),data=await res.json()
-  if(!res.ok)throw Error(data.error||'请求失败')
+  if(!res.ok)throw Object.assign(Error(data.error||'请求失败'),{status:res.status})
   return data
 }
-const post=(action,body)=>api('/api/desk/'+pid+'/'+action,{revision:desk.revision,...body})
+const post=(action,body,signal)=>api('/api/desk/'+pid+'/'+action,{revision:desk.revision,...body},signal)
 function dialog(title,html,submit,fn){
   $('heading').textContent=title;$('content').innerHTML=html;$('error').textContent=''
   const row=$('buttons');row.replaceChildren()
@@ -101,10 +103,15 @@ function configure(){
   $('knowledge').disabled=busy||desk.disabled.includes('knowledge')
   $('motion').disabled=busy||desk.disabled.includes('hands')
   $('sources').disabled=busy||desk.disabled.includes('stem')
-  $('prewarm').disabled=busy||!desk.renderer||desk.disabled.includes('clip')||!s.simai||!!candidate
-  $('makePreview').disabled=busy||!desk.renderer||desk.disabled.includes('clip')
+  $('startDraft').disabled=$('create').disabled
+  $('startDraft').title=desk.disabled.includes('rewrite')?'请先在记忆与工具中启用改谱':''
+  for(const b of document.querySelectorAll('.decision button, #attachments button'))b.disabled=busy
   message.disabled=busy
   $('send').innerHTML=icon(busy?'disc':'send')
+  if(!live&&!native){
+    $('notice').textContent='旧版服务仍可查看后台任务。请在任务结束后重启工作台，以使用全曲预览和新版对话。'
+    for(const b of document.querySelectorAll('[data-action], #send, #renderMode, .decision button'))b.disabled=true
+  }
 }
 $('engine').onchange=()=>{
   if($('engine').value==='setup'){$('engine').value=lastEngine;$('models').click();return}
@@ -115,7 +122,7 @@ function chips(){
   if(pinned!==null)area.append(button('@ '+stamp(pinned)+' ×',()=>{pinned=null;chips()}))
   if(reference)area.append(button('参考 · '+reference.slice(0,22)+' ×',()=>{reference='';chips()}))
   if(simai)area.append(button('Simai · '+simai.length+' 字 ×',()=>{simai='';chips()}))
-  if(candidate)area.append(button('候选谱 ×',()=>{candidate=null;chips();resetRender()}))
+  if(candidate)area.append(button('候选谱 ×',()=>chooseScore(null,position)))
   $('scopeName').textContent=scopeText(range)
 }
 function selectProject(id){
@@ -132,19 +139,45 @@ async function load(){
     return
   }
   desk=await api('/api/desk/'+pid);s=desk.state;m=desk.meta
+  // An older server can keep serving these files while a long draft is running.
+  if(desk.nativePreview&&window.chrome?.webview){
+    const {nativePreview}=await import('./native.js')
+    native=nativePreview({slot:$('live'),detail:$('detail'),modal,project:pid,toggle:togglePlay,
+      clock:data=>{
+        if(data.error)toast(data.error)
+        if(view!=='render')return
+        $('play').disabled=!data.ready
+        position=clamp(data.at,0,m.duration)
+        if(playing!==data.playing){
+          playing=data.playing;$('play').innerHTML=icon(playing?'pause':'play')
+        }
+        redraw()
+      }})
+  }else if('timelineAvailable' in desk){
+    const {timeline}=await import('./timeline.js')
+    live=timeline($('live'),desk.sounds)
+  }
   grid=positions(desk.positions,m.duration)
   document.body.classList.remove('landing')
   const saved=JSON.parse(sessionStorage.getItem('ndua.model.'+pid)||'{}')
   profile=saved.profile||null
   lastEngine=saved.engine==='llm'&&(profile||setup.ready)?'llm':'local'
   $('engine').value=lastEngine
-  position=clamp(Number(initial.get('at')??s.first)||0,0,m.duration-.01)
+  position=clamp(Number(initial.get('at'))||0,0,m.duration-.01)
   opts={beats:8}
   document.title=s.title+' · AstraNotes'
   $('title').textContent=s.title;$('version').textContent='v'+desk.revision
   $('number').textContent=setup.projects.length
-  $('status').textContent=desk.renderer?'MiaCode':'未检测到 MiaCode'
-  $('status').classList.toggle('missing',!desk.renderer)
+  $('status').textContent=desk.timelineAvailable?'MiaCode · 实时':'未检测到 MiaCode 解析器'
+  $('status').classList.toggle('missing',!desk.timelineAvailable)
+  if(native){$('status').textContent='MiaCode · 原生';$('status').classList.remove('missing')}
+  else if(!live)$('status').textContent='旧版服务'
+  $('sfx').hidden=!native&&!desk.sounds?.length
+  $('sfx').setAttribute('aria-pressed',soundOn)
+  $('startDraft').onclick=()=>$('create').click()
+  $('dismissWelcome').onclick=()=>{
+    localStorage.setItem('ndua.welcome.'+pid,'closed');$('welcome').hidden=true
+  }
   for(const p of setup.projects){
     const b=button('',()=>selectProject(p.id),'project'+(p.id===pid?' active':''))
     const img=el('img'),label=el('div')
@@ -160,8 +193,8 @@ async function load(){
   $('duration').textContent=time(m.duration)
   audio.src='/media/'+pid+'/track.mp3'
   $('bgMode').textContent=m.bga?'原始素材':'原始音频'
-  chips();configure();greet();desk.events.forEach(display)
-  if(s.simai)resetRender();else original()
+  welcome();chips();greet();desk.events.forEach(display);configure()
+  resetRender()
   redraw()
   $('onsets').onclick=()=>{
     stop();rememberModel()
@@ -179,7 +212,8 @@ async function load(){
   })
   mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toast,stamp})
   practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,stamp,m,
-    windowForTool:()=>range?range.refs:[stamp(position),stamp(Math.min(m.duration,grid.seconds(grid.beat(position)+16)))],
+    windowForTool:()=>range?range.refs:[position<s.first?'曲首':stamp(position),
+      stamp(Math.min(m.duration,grid.seconds(Math.max(0,grid.beat(position))+16)))],
     resolveRange:(a,b)=>{const r=grid.range(a,b);return [r.from,r.to]},
     selection:()=>({candidate,simai,first,slot}),quote:t=>{pinned=t;chips();message.focus()}})
   mount({$,api,post,el,button,dialog,modal,toast,stop,present,locate,stamp,setup,pid,desk,s,m,
@@ -187,34 +221,43 @@ async function load(){
     refresh:(info)=>{
       const changed=desk.revision!==info.revision
       Object.assign(desk,info);s=desk.state
-      grid=positions(desk.positions,m.duration)
+      if(changed||!candidate)grid=positions(desk.positions,m.duration)
       if(changed){range=null;candidate=null;pinned=null;chips()}
-      $('source').textContent=desk.simai;$('version').textContent='v'+desk.revision
+      if(changed||!candidate)$('source').textContent=desk.simai
+      $('version').textContent='v'+desk.revision
       const values=$('stats').querySelectorAll('b')
       values[0].textContent=s.difficulty.toUpperCase()+' '+s.level
       values[1].textContent=s.bpm+' BPM';values[2].textContent=grid.combos.length|| (s.simai?'—':0)
-      if(desk.movie&&!playing)resetRender()
+      if(changed){charts.clear();resetRender()}
+      welcome()
       configure();redraw()
     }})
+  if(desk.activeTurn){
+    message.value=desk.activeTurn.prompt
+    watchTurn(desk.activeTurn)
+  }
   if(desk.events.length||desk.goal)feed.scrollTop=feed.scrollHeight
-  const view=initial.get('library')
-  if(['segments','guide'].includes(view)&&!$('knowledge').disabled){
+  const libraryView=initial.get('library')
+  if(['segments','guide'].includes(libraryView)&&!$('knowledge').disabled){
     initial.delete('library')
     $('knowledge').click()
-    document.querySelector('#kb [data-view="'+view+'"]')?.click()
+    document.querySelector('#kb [data-view="'+libraryView+'"]')?.click()
   }
 }
 function redraw(){
   if(!s)return
+  live?.draw(position)
   $('pinTime').textContent=stamp(position)
   $('clock').textContent=time(position,true)
   $('bar').textContent=stamp(position)+(grid.combos.length?' · C'+grid.combo(position)+' / '+grid.combos.length:' · '+bars()+' 小节')
   waveform(grid,m,position,range)
 }
 new ResizeObserver(redraw).observe($('track'))
+new ResizeObserver(()=>live?.draw(position)).observe($('stage'))
 let playbackId=0
 function stop(){
-  playing=false;playbackId++;video.pause();audio.pause();$('play').innerHTML=icon('play')
+  native?.pause()
+  playing=false;playbackId++;live?.fx.stop();video.pause();audio.pause();$('play').innerHTML=icon('play')
 }
 function movie(src,from,length){
   stop();shown=src?{url:src,start:from,duration:length,kind:'clip'}:null
@@ -224,90 +267,134 @@ function movie(src,from,length){
   }else{video.removeAttribute('src');video.load()}
 }
 function panel(){
-  const ready=shown&&position>=shown.start-.0001&&position<shown.start+shown.duration-.00001
+  const artifact=view==='artifact'
+  $('live').hidden=view!=='render'
+  native?.layout()
+  if(view!=='render')$('play').disabled=false
   $('source').hidden=view!=='code'
-  $('still').hidden=!(view==='render'&&ready&&shown.kind==='frame')
-  video.hidden=!(view==='original'&&m.bga||view==='render'&&ready&&shown.kind==='clip')
-  $('empty').hidden=view==='code'||!video.hidden||!$('still').hidden
-  $('makePreview').hidden=view==='original'||!desk.renderer||!s.simai&&!candidate&&!simai
-  $('emptyMessage').textContent=view==='original'?'此工程只有音频':!desk.renderer?'请先配置 MiaCode':!s.simai&&!candidate&&!simai?'可先播放素材，或在左侧启动任务':'当前时间尚无谱面渲染'
-  $('sourceName').textContent=view==='code'?'Simai · 当前保存版':view==='original'?'原始素材 · 音频时钟':shown&&ready?('MiaCode · '+(shown.label||'当前谱面')+' · 30 fps'):'未渲染'
-  $('restore').hidden=!(view==='render'&&shown?.label)
+  $('still').hidden=!(artifact&&shown.kind==='frame')
+  video.hidden=!(view==='original'&&m.bga||artifact&&shown.kind==='clip')
+  video.controls=artifact
+  $('empty').hidden=view!=='original'||!!m.bga
+  $('emptyMessage').textContent='此工程只有音频'
+  const score=candidate?'候选谱':'v'+desk.revision
+  $('sourceName').textContent=view==='code'?'Simai · '+score:view==='original'?'原始素材 · 音频时钟':
+    artifact?shown.label+' · 记录':score+' · '+liveLabel
+  $('restore').hidden=!(artifact||candidate)
+  $('restore').textContent=artifact?'回到全曲':'返回原谱'
   for(const [k,v] of [['renderMode','render'],['bgMode','original'],['codeMode','code']])$(k).classList.toggle('on',view===v)
+  live?.draw(position)
 }
-function resetRender(){
-  view='render';movie(candidate?null:desk.movie,0,m.duration);panel()
+function chooseScore(id,t){
+  candidate=id;range=null;pinned=null;simai=''
+  position=clamp(t,0,m.duration-.001)
+  chips();resetRender()
+}
+async function resetRender(){
+  if(!live&&!native)return original()
+  view='render';movie(null)
+  const key=desk.revision+':'+(candidate||'saved')
+  if(key===loadedKey){native?.seek(position);panel();redraw();return}
+  loadedKey=key
+  if(native){native.begin();$('play').disabled=true}
+  else live.load(blank)
+  liveLabel='读取时间轴…'
+  $('source').textContent=candidate?'读取候选谱…':desk.simai
+  grid=positions(desk.positions,m.duration)
+  const combo=$('stats').querySelectorAll('b')[2]
+  combo.textContent=candidate?'…':grid.combos.length
+  panel();redraw()
+  try{
+    if(!charts.has(key)){
+      if(charts.size>=4)charts.delete(charts.keys().next().value)
+      const score=native?(candidate?post('preview-score',{candidate}):Promise.resolve({state:s})):
+        (candidate||s.simai.trim()?post('timeline',{candidate}):Promise.resolve(blank))
+      charts.set(key,score)
+    }
+    const data=await charts.get(key)
+    if(key!==loadedKey)return
+    if(candidate){
+      grid=positions(data.positions,m.duration)
+      $('source').textContent=data.simai
+    }
+    combo.textContent=grid.combos.length
+    if(native)native.load(data.state,position,m.duration,rate,soundOn)
+    else live.load(data)
+    const populated=native?data.state.simai.trim():data.notes.length
+    liveLabel=data.warning?'部分音符未解析':populated?'全曲实时':'空谱'
+    if(data.warning)toast(data.warning)
+  }catch(ex){
+    charts.delete(key)
+    if(key!==loadedKey)return
+    loadedKey='';liveLabel=native?'加载失败 · 点击谱面重试':'解析失败 · 仅音频';toast(ex.message)
+  }
+  panel();redraw()
 }
 function original(){
-  view='original';movie(m.bga?'/media/'+pid+'/pv.mp4':null,0,m.duration);video.muted=true;audio.currentTime=position;panel()
+  view='original';movie(m.bga?'/media/'+pid+'/pv.mp4':null,0,m.duration)
+  video.muted=true;audio.currentTime=position;panel()
 }
 function locate(t){
   stop();position=clamp(t,0,m.duration-.001)
+  if(view==='render')native?.seek(position)
   if(view==='original'){audio.currentTime=position;if(m.bga&&video.readyState)video.currentTime=Math.min(position,video.duration)}
-  if(view==='render'){
-    if(shown?.label&&(position<shown.start||position>=shown.start+shown.duration))resetRender()
-    if(shown?.kind==='clip'&&video.readyState)video.currentTime=Math.max(0,position-shown.start)
-  }
-  redraw();panel()
+  if(view==='artifact')resetRender()
+  redraw()
 }
 function present(result,label){
   stop()
-  view='render';position=result.start
+  view='artifact';position=result.start
   if(result.kind==='clip')movie(result.url,result.start,result.duration)
   else{movie(null);$('still').src=result.url}
   shown={...result,label};redraw();panel()
 }
+video.ontimeupdate=()=>{
+  if(view==='artifact'&&shown){position=shown.start+video.currentTime;redraw()}
+}
 async function togglePlay(){
+  if($('play').disabled)return
   if(playing){stop();return}
-  if(view==='code')resetRender()
-  feed.querySelectorAll('video').forEach(o=>o.pause())
-  if(view==='render'&&video.hidden){
-    if(desk.movie&&!candidate){resetRender()}
-    else return send('clip')
-  }
-  const raw=view==='original',master=raw?audio:video
-  if(raw){
-    if(position>=m.duration-.04)position=0
-    audio.currentTime=position;audio.playbackRate=rate
-    if(m.bga&&video.readyState){video.currentTime=Math.min(video.duration,position);video.play().catch(()=>{})}
-  }else{
-    if(position>=shown.start+shown.duration-.04)position=shown.start
-    video.currentTime=Math.max(0,position-shown.start)
-  }
+  if(view==='code'||view==='artifact')resetRender()
+  feed.querySelectorAll('video,audio').forEach(o=>o.pause())
+  const raw=view==='original'
+  if(native&&!raw){native.play();return}
+  if(position>=m.duration-.04)position=0
+  audio.currentTime=position;audio.playbackRate=rate
+  if(!raw&&soundOn)live.fx.unlock()
+  if(raw&&m.bga&&video.readyState){video.currentTime=Math.min(video.duration,position);video.play().catch(()=>{})}
   const n=++playbackId
   playing=true;$('play').innerHTML=icon('pause')
-  try{master.playbackRate=rate;await master.play()}catch{stop();return toast('无法播放，检查媒体文件或使用 Edge / Chrome')}
+  try{await audio.play()}catch{
+    if(n===playbackId){stop();toast('无法播放，请检查音频文件')}
+    return
+  }
   function update(){
     if(!playing||playbackId!==n)return
-    position=clamp(master.currentTime+(raw?0:shown.start),0,m.duration-.001)
+    position=clamp(audio.currentTime,0,m.duration-.001)
     if(raw&&m.bga&&video.readyState&&!video.seeking&&position<video.duration&&Math.abs(position-video.currentTime)>.1)video.currentTime=position
+    if(!raw&&soundOn&&!audio.seeking&&!audio.paused)live.fx.tick(position,rate)
     redraw()
-    if(master.ended||master.paused)stop()
+    if(audio.ended||audio.paused)stop()
     else requestAnimationFrame(update)
   }
   update()
 }
-$('play').onclick=togglePlay
+$('play').onclick=$('live').onclick=togglePlay
 $('prev').onclick=()=>locate(position-1/30)
 $('next').onclick=()=>locate(position+1/30)
-$('speed').onchange=e=>{rate=Number(e.target.value);audio.playbackRate=rate;video.playbackRate=rate}
+$('speed').onchange=e=>{rate=Number(e.target.value);audio.playbackRate=rate;video.playbackRate=rate;live?.fx.stop();native?.rate(rate)}
+$('sfx').onclick=()=>{
+  soundOn=!soundOn;localStorage.setItem('ndua.sfx',soundOn?'on':'off')
+  $('sfx').setAttribute('aria-pressed',soundOn)
+  if(native)native.sound(soundOn)
+  else if(soundOn)live.fx.unlock()
+  else live.fx.stop()
+}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen()
-$('renderMode').onclick=$('restore').onclick=()=>{candidate=null;chips();resetRender()}
+$('renderMode').onclick=resetRender
+$('restore').onclick=()=>view==='artifact'?resetRender():chooseScore(null,position)
 $('bgMode').onclick=original
 $('codeMode').onclick=()=>{stop();view='code';panel()}
-$('makePreview').onclick=()=>send('clip')
-$('prewarm').onclick=async()=>{
-  if(busy)return
-  stop();busy=true;configure()
-  const b=$('prewarm');b.textContent='渲染中…'
-  try{
-    const r=await post('prewarm',{at:position})
-    if(r.start===0&&r.duration>=m.duration-.02){desk.movie=r.url;resetRender()}
-    else{const t=position;present(r,'预渲染');locate(t)}
-    toast('已备好 '+stamp(r.start)+' 至 '+stamp(r.start+r.duration)+' 的 MiaCode 预览')
-  }catch(ex){toast(ex.message)}
-  finally{busy=false;b.textContent='预渲染';configure()}
-}
 $('pin').onclick=()=>{stop();pinned=position;chips();message.focus()}
 const waveTime=e=>clamp(e.offsetX/$('wave').clientWidth,0,1)*m.duration
 $('wave').onpointerdown=e=>{if(e.button===0){drag=waveTime(e);$('wave').setPointerCapture(e.pointerId)}}
@@ -332,8 +419,11 @@ function article(tag,time){
   if(time)head.append(el('time',new Date(time*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})))
   a.append(head);feed.append(a);return a
 }
+function welcome(){
+  $('welcome').hidden=!!(s.simai.trim()||desk.goal||localStorage.getItem('ndua.welcome.'+pid))
+}
 function greet(){
-  if(desk.goal||desk.events.length)return
+  if(desk.goal||desk.events.length||!$('welcome').hidden)return
   const menu=el('div','','suggest')
   const items=[['spark','创作完整草稿',()=>$('create').click()],
     ['code','编辑 Simai',()=>$('edit').click()],['movie',m.bga?'查看原始素材':'试听原曲',original]]
@@ -347,6 +437,14 @@ function userEntry(prompt,t,extra,positionLabel){
   const d=el('div','','user')
   d.append(el('small',extra+' · '+(positionLabel||stamp(t))),el('div',prompt,'bubble'));feed.append(d)
   return d
+}
+function confirmDecision(id,undo=false){
+  const label=undo?'撤销改稿':'应用改稿'
+  dialog(label,undo?'<p>将恢复应用前的谱面，并保留一条撤销记录。</p>':
+    '<p>将用候选谱替换当前 v'+desk.revision+'。下一次修改前，可以在这条对话中撤销。</p>',label,async()=>{
+    await post(undo?'undo-decision':'decision',{candidate:id,apply:!undo})
+    location.href='/?id='+pid+'&at='+position
+  })
 }
 async function decide(id,apply,saveAs=false){
   if(busy)return
@@ -383,7 +481,7 @@ function display(e){
     const show=()=>present(r,(r.source==='snippet'?'Simai 片段':e.candidate?'候选稿':'v'+e.revision)+' · '+r.difficulty)
     node.width=282;node.height=282;node.src=r.url
     if(r.kind==='clip'){
-      node.controls=true;node.preload='metadata';node.playsInline=true
+      node.controls=true;node.preload='none';node.playsInline=true
       node.onplay=()=>{stop();feed.querySelectorAll('video').forEach(o=>{if(o!==node)o.pause()})}
     }else{node.alt='MiaCode '+stamp(r.start);node.onclick=show}
     const row=el('div','','row'),link=el('a','下载')
@@ -392,7 +490,10 @@ function display(e){
     if(r.kind==='clip')row.append(button('引用此刻',()=>{
       node.pause();pinned=r.start+node.currentTime;chips();message.focus()
     }))
-    box.append(node,row);a.append(box)
+    const media=el('details')
+    media.append(el('summary','MiaCode · '+(r.kind==='clip'?'片段':'取帧')+' · '+stamp(r.start)),box)
+    media.ontoggle=()=>{if(!media.open&&r.kind==='clip')node.pause()}
+    box.append(node,row);a.append(media)
   }
   if(e.stem){
     const sound=el('audio')
@@ -405,15 +506,21 @@ function display(e){
   if(e.proposal){
     const row=el('div','','row decision')
     if(e.decision==='saved')row.append(button('打开对话稿',()=>selectProject(e.savedAs)))
-    else if(e.decision)row.append(el('small',e.decision==='applied'?'已应用':'已放弃'))
+    else if(e.decision){
+      row.append(el('small',e.decision==='applied'?'已应用':e.decision==='undone'?'已撤销':'已放弃'))
+      if(e.decision==='applied'&&desk.revision===e.undoRevision)
+        row.append(button('撤销改稿',()=>confirmDecision(e.proposal,true)))
+    }
     else{
       const drafting=['running','review','paused'].includes(desk.goal?.status)
       if(e.revision===desk.revision){
         row.append(button('预览候选谱',()=>{
           if(busy)return
-          candidate=e.proposal;simai='';pinned=null;chips();locate(e.selection?grid.resolve(e.selection.start):e.at);send('clip')
+          let t=e.at
+          if(e.selection)try{t=positions(desk.positions,m.duration).resolve(e.selection.start)}catch{}
+          chooseScore(e.proposal,t)
         },'secondary'))
-        if(!drafting)row.append(button('应用改稿',()=>decide(e.proposal,true),'primary'))
+        if(!drafting)row.append(button('应用改稿',()=>confirmDecision(e.proposal),'primary'))
       }else row.append(el('small','原谱已更新，可保留这份候选稿'))
       row.append(button('另存为独立工程',()=>decide(e.proposal,false,true)),button('放弃',()=>decide(e.proposal,false)))
     }
@@ -422,17 +529,32 @@ function display(e){
   for(const issue of (e.issues||[]).slice(0,6)){
     a.append(button('第 '+(Math.floor(issue.t/16)+1)+' 小节 · '+issue.text,()=>locate(grid.seconds(issue.t/4)),'warning'))
   }
-  if(e.trace.length||e.muri||e.snippet){
+  if(e.trace.length||e.muri||e.snippet||e.progress?.length){
     const details=el('details')
-    details.append(el('summary','执行记录 · '+e.trace.length+' 步'))
+    details.append(el('summary','执行记录 · '+(e.progress?.length||e.trace.length)+' 步'))
+    if(e.progress)details.append(progressList(e.progress))
     for(const t of e.trace)details.append(el('p',t.tool+'　'+t.detail))
     if(e.muri)details.append(el('pre',e.muri.log))
     if(e.snippet)details.append(el('pre',e.snippet))
     a.append(details)
   }
+  if(e.action==='clip'&&e.prompt===titles.clip){
+    const record=el('details','','oldClip')
+    record.append(el('summary','历史片段 · '+(e.position||stamp(e.at))+(e.error?' · 未完成':'')),u,a)
+    feed.append(record)
+  }
+}
+function progressList(steps){
+  const list=el('ol','','progressSteps')
+  for(const step of steps){
+    const li=el('li')
+    li.append(el('time',step.at<60?step.at.toFixed(1)+' s':time(step.at)),el('span',step.label))
+    list.append(li)
+  }
+  return list
 }
 async function send(action='auto'){
-  if(busy||!s)return
+  if(busy||!s||(!live&&!native))return
   let prompt=message.value.trim(),at=pinned??position
   if(!prompt&&action==='auto'&&!simai)return
   if(simai&&action==='auto')action=/片段|视频|\/clip/.test(prompt)?'clip':'frame'
@@ -441,22 +563,85 @@ async function send(action='auto'){
   if(!prompt)prompt=titles[action]+(simai?' · 临时 Simai':'')
   if(desk.disabled.includes(action))return toast('请先在记忆与工具中启用该功能')
   if(simai&&action!=='clip'&&action!=='frame'&&action!=='auto')return toast('临时 Simai 仅供取帧和渲染，请先移除后再操作工程')
-  stop();busy=true;configure()
-  const pending=userEntry(prompt,at,'v'+desk.revision+' · '+scopeText(range))
-  const doing=article('执行中')
-  doing.append(el('p',action==='frame'||action==='clip'?'调用 MiaCode，核对帧数与音轨…':'正在处理当前工程…','pending'))
-  feed.scrollTop=feed.scrollHeight
+  stop()
+  await watchTurn({prompt,at}, {...opts,selection:range?.refs,...providerFields(),engine:$('engine').value,
+    vision,action,prompt,at,start,end,reference,simai,first,slot:simai?slot:'',candidate,background:true})
+}
+async function watchTurn(info,body){
+  busy=true;configure()
+  const pending=userEntry(info.prompt,info.at,'v'+desk.revision+' · '+scopeText(range))
+  const doing=article('执行中'),phase=$('turnPhase'),cancel=$('stopTurn')
+  let cancelling=false,failed=0,last='',wake,request
+  const since=performance.now()-(info.elapsed||0)*1000
+  const elapsed=()=>{
+    const seconds=(performance.now()-since)/1000
+    const received=info.chars?' · 已接收 '+info.chars+' 字符':''
+    $('turnTime').textContent='已用 '+time(seconds)+received
+  }
+  const timer=setInterval(elapsed,500)
+  elapsed()
+  $('turnProgress').hidden=false
+  phase.textContent='提交本轮请求…'
+  cancel.disabled=false;cancel.textContent='停止生成'
+  cancel.onclick=()=>{
+    cancelling=true;cancel.disabled=true
+    phase.textContent='正在停止本轮请求…'
+    cancel.textContent='停止中…'
+    wake?.()
+    request?.abort()
+  }
+  const scroll=()=>{feed.scrollTop=feed.scrollHeight}
+  scroll()
   try{
-    const event=await post('turn',{...opts,selection:range?.refs,...providerFields(),engine:$('engine').value,vision,action,prompt,at,start,end,reference,simai,first,slot:simai?slot:'',candidate})
+    if(body)info=await post('turn',body)
+    while(info.status==='running'){
+      const steps=info.steps
+      if(!cancelling&&!failed)phase.textContent=steps.at(-1)?.label||'已提交，等待读取工程'
+      const mark=JSON.stringify(steps)
+      if(mark!==last){
+        const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<64
+        last=mark;doing.querySelector('ol')?.remove();doing.append(progressList(steps))
+        if(follow)scroll()
+      }
+      elapsed()
+      if(!cancelling||failed)await new Promise(resolve=>{
+        const delay=setTimeout(resolve,failed?1200:500)
+        wake=()=>{clearTimeout(delay);resolve()}
+      })
+      wake=null
+      const stopping=cancelling
+      request=new AbortController()
+      const timeout=setTimeout(()=>request.abort(),8000)
+      try{
+        info=await post(stopping?'turn-stop':'turn-status',{turn:info.id},request.signal)
+        failed=0
+      }catch(ex){
+        if(!stopping&&cancelling)continue
+        if(ex.status&&ex.status<500)throw ex
+        failed++
+        phase.textContent=cancelling?'连接中断，正在重试停止…':'连接中断，正在重新获取进度…'
+      }finally{clearTimeout(timeout);request=null}
+    }
+    if(info.status==='failed')throw Error(info.error)
+    if(info.status==='cancelled'){
+      doing.querySelector('small').textContent='已停止'
+      doing.append(el('p','本轮未写入谱面或对话记录。可以修改消息后重新发送。','hint'))
+      return
+    }
+    const event=info.event
     pending.remove();doing.remove()
-    desk.events.push(event);display(event)
+    if(!desk.events.some(e=>e.id===event.id)){desk.events.push(event);display(event)}
     if(!event.error){
       message.value='';pinned=null;reference='';simai='';chips()
-      if(event.media)present(event.media,(event.candidate?'候选稿':event.media.source==='snippet'?'Simai 片段':'v'+event.revision)+' · '+event.media.difficulty)
     }
-    feed.scrollTop=feed.scrollHeight
-  }catch(ex){pending.remove();doing.remove();toast(ex.message)}
-  finally{busy=false;configure()}
+    scroll()
+  }catch(ex){
+    doing.querySelector('small').textContent='请求异常'
+    doing.append(el('p',ex.message,'warning'))
+  }finally{
+    clearInterval(timer);cancel.onclick=null;$('turnProgress').hidden=true
+    busy=false;configure()
+  }
 }
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>send(b.dataset.action))
 $('send').onclick=()=>send()
@@ -512,8 +697,8 @@ function scope(){
   stop()
   dialog('定位与引用','<label>定位方式<select id="scopeMode"><option value="bars">小节</option><option value="beat">小节 : 拍</option><option value="combo">Combo</option></select></label>'+
     '<div class="row"><label>起点<input id="a" required></label><label>终点<input id="b" required></label><button type="button" id="all">全曲</button></div>'+
-    '<p id="scopeTips"></p><div id="scopePreview"></div><label>渲染长度（拍）<input id="beats" type="number" min=".125" step="any" required></label>'+
-    '<p>每拍为一个四分音符，随谱面变速。视频最长 15 秒。当前采用 '+desk.positions.source+'。</p>',
+    '<p id="scopeTips"></p><div id="scopePreview"></div><label>/clip 工具长度（拍）<input id="beats" type="number" min=".125" step="any" required></label>'+
+    '<p>每拍为一个四分音符，随谱面变速。仅工具视频限 15 秒，全曲播放不受影响。当前采用 '+desk.positions.source+'。</p>',
     '选中并定位',()=>{
       const r=read()
       range=r;opts.beats=Number($('beats').value)
@@ -558,7 +743,7 @@ function scope(){
 }
 $('scope').onclick=$('bar').onclick=scope
 $('paste').onclick=()=>{
-  dialog('预览 Simai 片段','<label>粘贴谱面正文或完整 maidata.txt<textarea id="raw" rows="7" placeholder="(128){4}1,2,3,4,5-1[4:1],,,,E" required maxlength="90000"></textarea></label><label>临时难度槽<select id="simaiSlot"><option value="">使用工程难度</option><option value="1">Easy</option><option value="2">Basic</option><option value="3">Advanced</option><option value="4">Expert</option><option value="5">Master</option><option value="6">Re:Master</option><option value="7">Original</option></select></label><label>正文首拍（歌曲秒数）<input id="anchor" type="number" min="0" step="any" required></label><p>仅用于临时渲染，沿用工程音视频。完整文件使用自身的 first 和上方选中的难度。添加后点击取帧或渲染片段。</p>','附在消息中',()=>{
+  dialog('预览 Simai 片段','<label>粘贴谱面正文或完整 maidata.txt<textarea id="raw" rows="7" placeholder="(128){4}1,2,3,4,5-1[4:1],,,,E" required maxlength="90000"></textarea></label><label>临时难度槽<select id="simaiSlot"><option value="">使用工程难度</option><option value="1">Easy</option><option value="2">Basic</option><option value="3">Advanced</option><option value="4">Expert</option><option value="5">Master</option><option value="6">Re:Master</option><option value="7">Original</option></select></label><label>正文首拍（歌曲秒数）<input id="anchor" type="number" min="0" step="any" required></label><p>仅用于临时渲染，沿用工程音视频。完整文件使用自身的 first 和上方选中的难度。添加后点击取帧，或输入 /clip 渲染片段。</p>','附在消息中',()=>{
     simai=$('raw').value.trim();first=Number($('anchor').value);slot=$('simaiSlot').value;chips()
   })
   $('simaiSlot').value=simai?slot:'';$('raw').value=simai;$('anchor').value=simai?first:(pinned??position).toFixed(3);$('anchor').max=m.duration
@@ -583,7 +768,6 @@ $('settings').onclick=()=>{
   }
 }
 $('models').onclick=()=>{
-  const nonce=++modelRequest
   dialog('选择模型接入方式',
     '<label>连接方式<select id="connection"><option value="codex">本地 Coding Agent · Codex</option><option value="custom">API · 自定义端点与密钥</option><option value="env">API · 本机环境变量</option></select></label>'+
     '<p id="provider"></p><div id="custom"><label>Base URL<input id="base" type="url" placeholder="https://…/v1"></label><label>模型 ID<input id="name" maxlength="128" placeholder="模型名称"></label><label>API Key<input id="secret" type="password" autocomplete="off" placeholder="仅保存在服务进程内存中"></label></div>'+
@@ -607,6 +791,8 @@ $('models').onclick=()=>{
       lastEngine='llm';$('engine').value='llm';rememberModel();configure()
     })
   const choice=$('codexChoice'),detect=$('detect'),mode=$('connection')
+  // The same dialog may already be displaying another form when discovery finishes.
+  const current=()=>modal.open&&choice.isConnected
   const updateVision=()=>{
     const unsupported=mode.value==='codex'&&choice.selectedOptions[0]?.dataset.vision!=='true'
     $('vision').disabled=unsupported
@@ -618,7 +804,7 @@ $('models').onclick=()=>{
     $('codexStatus').textContent='仅向本机 Codex 请求模型列表。'
     try{
       const result=await api('/api/codex/models',{})
-      if(modelRequest!==nonce||!modal.open)return
+      if(!current())return
       if(!result.models.length)throw Error('本机没有可选的 Codex 模型')
       choice.replaceChildren(...result.models.map(item=>{
         const opt=new Option(item.label,item.id);opt.dataset.vision=String(item.vision);opt.dataset.audio=String(item.audio);return opt
@@ -628,11 +814,11 @@ $('models').onclick=()=>{
       choice.disabled=false
       $('codexStatus').textContent='ChatGPT 已登录 · '+result.models.length+' 个可用模型'
     }catch(e){
-      if(modelRequest!==nonce||!modal.open)return
+      if(!current())return
       choice.replaceChildren(new Option('连接不可用',''))
       $('codexStatus').textContent=e.message
     }finally{
-      if(modelRequest===nonce&&modal.open){detect.disabled=false;updateVision()}
+      if(current()){detect.disabled=false;updateVision()}
     }
   }
   choice.onchange=updateVision;detect.onclick=discover

@@ -19,3 +19,6 @@ cl %CLFLAGS% /I"%QT%\include" /I"%QT%\include\QtCore" /I"%QT%\include\QtGui" /I"
 if errorlevel 1 exit /b 6
 for %%L in (Qt6Core Qt6Gui Qt6Widgets) do copy /Y "%QT%\bin\%%L.dll" "%OUT%\" >nul
 echo (120){4}1,2,3,4,E | miacode_muri_dump.exe
+if errorlevel 1 exit /b 7
+call "%~dp0build_preview.cmd"
+exit /b %errorlevel%

@@ -8,6 +8,7 @@ import re
 import tempfile
 import subprocess
 from collections import Counter
+from . import turns
 
 TOOLS = Path(os.getenv('NDUA_TOOLS', r'C:\LittleSoftware\Maimai fanmade'))
 MURI = Path(
@@ -360,7 +361,7 @@ def native_analysis(text, first, *, markers=False):
         args.append('--with-markers')
     with tempfile.TemporaryDirectory() as tmp:
         dst = Path(tmp) / 'report.json'
-        proc = subprocess.run(
+        proc = turns.run(
             args + ['--output', str(dst)],
             input=text.encode('utf8'),
             env=env,
