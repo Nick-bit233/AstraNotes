@@ -138,6 +138,7 @@ def verify(audio=None, shots=None):
                 raise AssertionError('missing stem')
 
             wait_audio()
+            assert t.input_value('#toolB') == '曲末'
             t.click('#listenBox button:has-text("从起点试听")')
             audio_element = t.locator('#listenBox audio')
             t.wait_for_function("""() => {
@@ -151,6 +152,40 @@ def verify(audio=None, shots=None):
                 return a.currentSrc.endsWith('/stem/bass') && a.readyState >= 2 &&
                        !a.paused && a.currentTime > previous + 0.1
             }""", arg=before_switch, timeout=8000)
+            # Native controls used to pause at every timeupdate past the
+            # implicit 16-beat stop, including when pressing Play again.
+            audio_element.evaluate('a => {a.pause(); a.currentTime=10}')
+            audio_element.evaluate('a => a.play()')
+            t.wait_for_function("""() => {
+                const a = document.querySelector('#listenBox audio')
+                return !a.paused && a.currentTime > 10.65
+            }""", timeout=4000)
+            t.click('[data-source=vocals]')
+            t.wait_for_function("""() => {
+                const a = document.querySelector('#listenBox audio')
+                return a.currentSrc.endsWith('/stem/vocals') && !a.paused && a.currentTime>11
+            }""",timeout=4000)
+            t.fill('#toolA','3')
+            t.fill('#toolB','3.6')
+            t.click('#listenBox button:has-text("从起点试听")')
+            t.wait_for_function("""() => {
+                const a = document.querySelector('#listenBox audio')
+                return a.paused && Math.abs(a.currentTime-3)<.01
+            }""", timeout=4000)
+            audio_element.evaluate('a => a.play()')
+            t.wait_for_function("""() => {
+                const a = document.querySelector('#listenBox audio')
+                return !a.paused && a.currentTime > 4
+            }""", timeout=4000)
+            t.check('#listenBox input[type=checkbox]')
+            t.wait_for_timeout(1800)
+            assert audio_element.evaluate('a => !a.paused && a.currentTime>=3 && a.currentTime<4.1')
+            audio_element.evaluate('a => {a.currentTime=10}')
+            t.wait_for_function("""() => {
+                const a = document.querySelector('#listenBox audio')
+                return !a.paused && a.currentTime > 10.65
+            }""", timeout=4000)
+            assert not t.is_checked('#listenBox input[type=checkbox]')
             if shots:
                 t.screenshot(path=str(shots / 'stems.png'))
             t.click('#listenBox button:has-text("引用此刻")')

@@ -1,6 +1,7 @@
 """Project-local conversation, authoring tools and MiaCode previews."""
 
 import base64
+from contextlib import ExitStack
 import json
 import math
 from pathlib import Path
@@ -384,8 +385,14 @@ def register(app, project, write_state, project_lock, data_root):
     def goal_status(pid):
         folder = project(pid)
         job = read(folder / 'goal.json')
+        active = running(folder)
+        worker = workers.get(str(folder))
+        local = worker and worker[0].is_alive()
+        progress = worker[1].progress(len(job['actions'])) if local and job else None
         return jsonify(
-            goal=job, revision=read(folder / 'project.json')['revision'], active=running(folder)
+            goal=job, revision=read(folder / 'project.json')['revision'], active=active,
+            pausing=bool(active and ((local and worker[1].is_set()) or (folder / 'pause.request').exists())),
+            interruptible=bool(progress), modelProgress=progress,
         )
 
     @app.get('/api/desk/<pid>/version/<int:revision>')
@@ -473,7 +480,8 @@ def register(app, project, write_state, project_lock, data_root):
             if not gate.acquire(blocking=False):
                 abort(409, description='对话处理中')
             if req.get('background') is True:
-                turn = turns.Turn(state_lock, gate, str(req.get('prompt', ''))[:4000], req.get('at', 0))
+                turn = turns.Turn(state_lock, gate, str(req.get('prompt', ''))[:4000],
+                                  req.get('at'), req.get('selection'))
                 with state_lock:
                     latest_turn[folder] = turn
                     try:
@@ -656,37 +664,65 @@ def running(folder):
 
 def launch(folder, job, config):
     conductor.require_tools(job, config)
-    stop = threading.Event()
+    stop = turns.DraftControl()
     if running(folder):
         abort(409, description='此工程正在运行')
-    write(folder / 'goal.json', job)
+    # Reserve the on-disk session before publishing the new state. A second
+    # workbench (desktop or browser) must not start the same checkpoint.
+    owner = ExitStack()
+    try:
+        owner.enter_context(conductor.lease(folder))
+    except OSError:
+        abort(409, description='此工程已在其他窗口启动，请刷新查看进度')
 
     def worker():
-        try:
-            conductor.drive(folder, config, stop=stop)
-        except Exception as exc:
-            if not conductor.occupied(folder):
+        with owner:
+            token = turns.draft.set(stop)
+            try:
+                conductor._drive(folder, config, stop=stop)
+            except Exception as exc:
                 current = read(folder / 'goal.json')
                 current.update(status='paused', error=str(exc)[:400])
                 write(folder / 'goal.json', current)
+            finally:
+                turns.draft.reset(token)
 
-    thread = threading.Thread(target=worker, daemon=True)
-    workers[str(folder)] = (thread, stop)
-    thread.start()
+    try:
+        prior = read(folder / 'goal.json')
+        if prior and (prior['id'] != job['id'] or len(prior['actions']) != len(job['actions'])):
+            abort(409, description='任务进度已更新，请刷新后再继续')
+        if read(folder / 'project.json')['revision'] != job['revision']:
+            abort(409, description='正文已更新，不能覆盖')
+        (folder / 'pause.request').unlink(missing_ok=True)
+        write(folder / 'goal.json', job)
+        thread = threading.Thread(target=worker, daemon=True)
+        workers[str(folder)] = (thread, stop)
+        thread.start()
+    except BaseException:
+        owner.close()
+        raise
 
 
 def control(folder, action, req, write_state):
     job = read(folder / 'goal.json')
     if req.get('session') and (
-        not job or job['id'] != req['session'] or len(job['actions']) != req.get('step')
+        not job or job['id'] != req['session'] or (
+            (action != 'pause' or req.get('interrupt')) and len(job['actions']) != req.get('step')
+        )
     ):
         abort(409, description='该阶段已变更，请刷新后再审核')
     if action == 'pause':
-        if not job or not running(folder):
+        if not job or job['status'] != 'running' or not running(folder):
             abort(409, description='当前没有运行中的任务')
-        (folder / 'pause.request').touch()
-        if str(folder) in workers:
-            workers[str(folder)][1].set()
+        worker = workers.get(str(folder))
+        local = worker and worker[0].is_alive()
+        if req.get('interrupt'):
+            if not req.get('session') or not local or not worker[1].interrupt(req.get('step')):
+                abort(409, description='该请求已返回或由另一窗口运行，请刷新查看进度')
+        else:
+            (folder / 'pause.request').touch()
+            if local:
+                worker[1].set()
         return jsonify(ok=True)
     current = require_revision(folder, req)
     if action != 'fork' and running(folder):
@@ -828,7 +864,9 @@ def guard_reference(folder):
 
 
 CHAT_PRIORITY = (
-    positions.HELP + '用小节和拍位回答，selection 是选区，cursor 是当前位置。anchors 为 [Combo, 拍位, 行号]。'
+    positions.HELP + '用小节和拍位回答。anchors 为 [Combo, 拍位, 行号]。'
+    'cursor 和 selection 是用户本轮主动引用的位置和范围，均可省略。未指定位置或范围时，'
+    '根据本轮要求从全谱判断需要处理的部分，不默认沿用历史引用或从曲首开始。'
     '这是用户直接控制的写谱对话。以本轮 prompt 的明确要求为最高创作优先级，'
     '包括指定的谱师风格、手法、例外和修改范围。明确要求优先于选区默认值、工程记忆、历史和偏好。'
     '除非用户明确要求，新写或改写的滑轨保持默认一拍启动，调整滑行时长不能改变启动等待。'
@@ -861,14 +899,26 @@ def run_background(turn, folder, req, logger):
         turns.current.reset(token)
 
 
+def chat_history(event):
+    item = dict(prompt=event['prompt'][:500], reply=event['reply'][:600],
+                revision=event.get('revision'),
+                decision=event.get('decision', 'pending' if event.get('proposal') else None))
+    # A tool's result position or an older client's automatic playhead is not a citation.
+    if event.get('cursor'):
+        item['position'] = event['cursor']
+    if event.get('selection'):
+        item['selection'] = {k: v for k, v in event['selection'].items() if k != 'notes'}
+    return item
+
+
 def run_turn(folder, req):
-    turns.report('读取工程版本、拍位与选区')
+    turns.report('读取工程版本与谱面')
     meta, state = resolve(folder, req)
     ws = workspace(folder)
     grid = score_index(folder, meta, state)
-    at = grid.resolve(req.get('at', 0))
+    cursor = grid.resolve(req['at']) if req.get('at') is not None else None
     selection = grid.selection(req['selection']) if req.get('selection') else None
-    if not 0 <= at < meta['duration']:
+    if cursor is not None and not 0 <= cursor < meta['duration']:
         raise ValueError('曲内时间越界')
     user = str(req.get('prompt', ''))[:4000]
     verb = req.get('action', 'auto')
@@ -879,8 +929,7 @@ def run_turn(folder, req):
         engine='local',
         prompt=user,
         action=verb,
-        at=at, position=grid.label(at), selection=selection,
-        start=req.get('start'), end=req.get('end'), candidate=req.get('candidate'),
+        candidate=req.get('candidate'),
         trace=[],
         reference=str(req.get('reference', ''))[:1500],
     )
@@ -889,22 +938,28 @@ def run_turn(folder, req):
         config = config_for(req) if is_model else None
         context = dict(
             prompt=user,
-            cursor=grid.label(at), selection=selection, positions=grid.context(),
-            at=at,
+            positions=grid.context(),
             reference=event['reference'],
             memory=ws['memory'],
             score=state['simai'],
             first=state['first'],
             level=state['level'],
             duration=meta['duration'],
-            history=[dict(prompt=r['prompt'][:500], reply=r['reply'][:600],
-                          position=r.get('position'), revision=r.get('revision'),
-                          selection={k: v for k, v in (r.get('selection') or {}).items() if k != 'notes'},
-                          decision=r.get('decision', 'pending' if r.get('proposal') else None))
-                     for r in ws['events'][-6:]],
+            history=[chat_history(r) for r in ws['events'][-6:]],
             allowed=[t for t in TOOLS if t not in ws['disabled']],
-            selectedBars=[req.get('start'), req.get('end')],
         )
+        if cursor is not None:
+            event.update(at=cursor, cursor=grid.label(cursor))
+            context.update(at=cursor, cursor=event['cursor'])
+        if selection:
+            event['selection'] = context['selection'] = selection
+        if req.get('start') is not None and req.get('end') is not None:
+            event.update(start=req['start'], end=req['end'])
+            context['selectedBars'] = [req['start'], req['end']]
+        # A local command without coordinates still needs a playback origin.
+        at = cursor if cursor is not None else 0
+        if selection and cursor is None:
+            at = grid.resolve(selection['start'])
         if is_model:
             turns.report('整理谱面、采音参考和对话上下文')
             ref=onsets.status(folder,read(folder/'goal.json'))
@@ -968,7 +1023,7 @@ def run_turn(folder, req):
         if verb in tools:
             turns.report(tools[verb])
         if verb in ('frame', 'clip'):
-            at = grid.resolve(result.get('at', at))
+            at = grid.resolve(result.get('at', req.get('toolAt', at)))
             seconds = float(result.get('seconds', req.get('seconds', 4)))
             beats = result.get('beats', req.get('beats') if 'seconds' not in result else None)
             if beats is not None and verb == 'clip':
@@ -1149,7 +1204,8 @@ def run_turn(folder, req):
             )
     except (ValueError, KeyError, TypeError, OSError, subprocess.TimeoutExpired) as exc:
         event.update(error=True, reply=str(exc)[:400])
-    event['position'] = grid.label(event['at'])
+    if 'at' in event:
+        event['position'] = grid.label(event['at'])
     # Stop and commit are mutually exclusive. A late reply cannot create a proposal.
     with state_lock:
         turns.check()

@@ -129,11 +129,18 @@ def setup():
             continue
         doc = read(file)['state']
         goal = studio.read(file.parent / 'goal.json', {})
+        draft = goal.get('status')
+        if draft == 'running':
+            if not studio.running(file.parent):
+                draft = 'interrupted'
+            elif (file.parent / 'pause.request').exists():
+                draft = 'pausing'
         projects.append(
             dict(
                 id=file.parent.name,
                 title=doc['title'],
                 origin=goal.get('model'),
+                draft=draft,
                 difficulty=doc.get('difficulty'),
                 modified=file.stat().st_mtime,
                 bga=(file.parent / 'bg.jpg').is_file(),

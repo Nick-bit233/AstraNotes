@@ -1,8 +1,7 @@
-import {practice} from './practice.js'
-import {mount} from './direct.js'
-import {mountLibrary} from './knowledge.js'
-import {positions} from './positions.js'
-import {$,clamp,waveform,time} from './render.js'
+// The project picker must start even when an editor module fails to load.
+const $=id=>document.getElementById(id)
+const draftLabel=status=>({paused:'草稿已暂停 · 可继续',interrupted:'草稿已中断 · 可恢复',review:'草稿待审核',running:'全曲创作中',pausing:'草稿暂停中',complete:'草稿已完成',stopped:'任务已结束'})[status]
+let positions,clamp,waveform,time
 
 const paths={
  plus:'M12 4v16M4 12h16',books:'M4 4v16M9 4v16M14 5l5 15M3 7h7',tools:'M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v5H4zM14 15h6v5h-6z',
@@ -20,9 +19,9 @@ const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
 const modal=$('modal'),audio=$('audio'),video=$('video'),feed=$('feed'),message=$('message')
 let grid,pid,desk,s,m,setup,position=0,range=null,candidate=null,view='render',shown=null
-let pinned=null,reference='',simai='',first=0,slot='',rate=1,playing=false,busy=false,drag=null,requestId=0
+let pinned=null,quotedRange=null,reference='',simai='',first=0,slot='',rate=1,playing=false,busy=false,drag=null,requestId=0
 let profile=null,vision=false,opts={},toastTimer
-let lastEngine='local',live,native,loadedKey='',liveLabel='',soundOn=localStorage.getItem('ndua.sfx')!=='off'
+let lastEngine='local',live,native,loadedKey='',liveLabel='',soundOn=true
 const charts=new Map()
 const blank={notes:[],paths:{}}
 function providerFields(){
@@ -35,9 +34,7 @@ let initial=new URLSearchParams(location.search)
 const titles={knowledge:'配置资料库',stem:'音频分轨',hands:'双手模拟',frame:'取当前帧',clip:'渲染片段',review:'审查谱面',rewrite:'生成候选谱',search:'曲库查找',muri:'MiaCode MuriDump 全曲复核',answer:'对话',auto:'对话'}
 const stamp=t=>grid.label(t)
 const bars=()=>grid.bars.length
-const limits=()=>range?[range.start,range.end]:[1,bars()]
 const bar=t=>grid.bar(t)
-const scopeText=r=>r?(r.name||r.refs.join('–')):'全曲'
 function selectBars(a,b){
   const r=grid.range('B'+a+':1',b===bars()?'曲末':'B'+(b+1)+':1')
   r.name='第 '+a+(b>a?'–'+b:'')+' 小节'
@@ -119,18 +116,22 @@ $('engine').onchange=()=>{
 }
 function chips(){
   const area=$('attachments');area.replaceChildren()
-  if(pinned!==null)area.append(button('@ '+stamp(pinned)+' ×',()=>{pinned=null;chips()}))
+  if(pinned!==null)area.append(button('位置 · '+stamp(pinned)+' ×',()=>{pinned=null;chips()}))
+  if(quotedRange)area.append(button('范围 · '+(quotedRange.name||quotedRange.refs.join('–'))+' ×',()=>{quotedRange=null;chips()}))
   if(reference)area.append(button('参考 · '+reference.slice(0,22)+' ×',()=>{reference='';chips()}))
   if(simai)area.append(button('Simai · '+simai.length+' 字 ×',()=>{simai='';chips()}))
   if(candidate)area.append(button('候选谱 ×',()=>chooseScore(null,position)))
-  $('scopeName').textContent=scopeText(range)
+  for(const b of area.children)b.disabled=busy
+}
+function pin(t){
+  pinned=clamp(t,0,m.duration-.001);chips();message.focus()
 }
 function selectProject(id){
   if(busy)return toast('请等待当前请求完成')
   stop();location.href='/?id='+id
 }
 async function load(){
-  setup=await api('/api/setup')
+  setup=await api('/api/setup',null,AbortSignal.timeout?.(15000))
   $('openProject').disabled=!setup.projects.length
   pid=setup.projects.find(p=>p.id===initial.get('id'))?.id
   $('openProject').title=setup.projects.length?'':'本机暂无工程'
@@ -138,7 +139,16 @@ async function load(){
     if(initial.has('id'))toast('找不到此工程，请重新选择')
     return
   }
-  desk=await api('/api/desk/'+pid);s=desk.state;m=desk.meta
+  const [info,{practice},{mount},{mountLibrary},coordinates,render]=await Promise.all([
+    api('/api/desk/'+pid,null,AbortSignal.timeout?.(60000)),import('./practice.js'),
+    import('./direct.js'),import('./knowledge.js'),import('./positions.js'),import('./render.js')
+  ])
+  positions=coordinates.positions
+  ;({clamp,waveform,time}=render)
+  desk=info;m=desk.meta
+  // Only enable resize-driven redraw once the grid is available.
+  grid=positions(desk.positions,m.duration);s=desk.state
+  soundOn=localStorage.getItem('ndua.sfx')!=='off'
   // An older server can keep serving these files while a long draft is running.
   if(desk.nativePreview&&window.chrome?.webview){
     const {nativePreview}=await import('./native.js')
@@ -157,9 +167,9 @@ async function load(){
     const {timeline}=await import('./timeline.js')
     live=timeline($('live'),desk.sounds)
   }
-  grid=positions(desk.positions,m.duration)
   document.body.classList.remove('landing')
-  const saved=JSON.parse(sessionStorage.getItem('ndua.model.'+pid)||'{}')
+  let saved
+  try{saved=JSON.parse(sessionStorage.getItem('ndua.model.'+pid))||{}}catch{saved={}}
   profile=saved.profile||null
   lastEngine=saved.engine==='llm'&&(profile||setup.ready)?'llm':'local'
   $('engine').value=lastEngine
@@ -182,7 +192,7 @@ async function load(){
     const b=button('',()=>selectProject(p.id),'project'+(p.id===pid?' active':''))
     const img=el('img'),label=el('div')
     img.alt='';img.src=p.bga?'/media/'+p.id+'/bg.jpg':'/logo.svg'
-    label.append(el('b',p.title),el('small',p.origin||p.difficulty||''))
+    label.append(el('b',p.title),el('small',draftLabel(p.draft)||p.origin||p.difficulty||''))
     b.title=p.title+(p.origin?' · '+p.origin:'')
     b.append(img,label);$('projects').append(b)
   }
@@ -212,17 +222,17 @@ async function load(){
   })
   mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toast,stamp})
   practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,stamp,m,
-    windowForTool:()=>range?range.refs:[position<s.first?'曲首':stamp(position),
-      stamp(Math.min(m.duration,grid.seconds(Math.max(0,grid.beat(position))+16)))],
+    windowForTool:whole=>range?range.refs:[position<s.first||position>=m.duration-.01?'曲首':stamp(position),
+      whole?'曲末':stamp(Math.min(m.duration,grid.seconds(Math.max(0,grid.beat(position))+16)))],
     resolveRange:(a,b)=>{const r=grid.range(a,b);return [r.from,r.to]},
-    selection:()=>({candidate,simai,first,slot}),quote:t=>{pinned=t;chips();message.focus()}})
-  mount({$,api,post,el,button,dialog,modal,toast,stop,present,locate,stamp,setup,pid,desk,s,m,
+    selection:()=>({candidate,simai,first,slot}),quote:pin})
+  mount({$,api,post,el,button,dialog,modal,toast,stop,present,locate,stamp,setup,pid,desk,s,m,draftLabel,
     providerFields,rememberModel,selectProject,configure,feed,article,provider:()=>profile,
     refresh:(info)=>{
       const changed=desk.revision!==info.revision
       Object.assign(desk,info);s=desk.state
       if(changed||!candidate)grid=positions(desk.positions,m.duration)
-      if(changed){range=null;candidate=null;pinned=null;chips()}
+      if(changed){range=null;quotedRange=null;candidate=null;pinned=null;chips()}
       if(changed||!candidate)$('source').textContent=desk.simai
       $('version').textContent='v'+desk.revision
       const values=$('stats').querySelectorAll('b')
@@ -233,8 +243,14 @@ async function load(){
       configure();redraw()
     }})
   if(desk.activeTurn){
-    message.value=desk.activeTurn.prompt
-    watchTurn(desk.activeTurn)
+    const turn=desk.activeTurn
+    message.value=turn.prompt
+    if(typeof turn.at==='number')pinned=turn.at
+    if(Array.isArray(turn.selection)){
+      try{quotedRange=grid.range(...turn.selection)}
+      catch{toast('原引用范围已不适用于当前谱面，重新发送前请检查。')}
+    }
+    chips();watchTurn(turn)
   }
   if(desk.events.length||desk.goal)feed.scrollTop=feed.scrollHeight
   const libraryView=initial.get('library')
@@ -247,7 +263,7 @@ async function load(){
 function redraw(){
   if(!s)return
   live?.draw(position)
-  $('pinTime').textContent=stamp(position)
+  $('pin').title='引用当前播放位置 · '+stamp(position)
   $('clock').textContent=time(position,true)
   $('bar').textContent=stamp(position)+(grid.combos.length?' · C'+grid.combo(position)+' / '+grid.combos.length:' · '+bars()+' 小节')
   waveform(grid,m,position,range)
@@ -286,7 +302,7 @@ function panel(){
   live?.draw(position)
 }
 function chooseScore(id,t){
-  candidate=id;range=null;pinned=null;simai=''
+  candidate=id;range=null;quotedRange=null;pinned=null;simai=''
   position=clamp(t,0,m.duration-.001)
   chips();resetRender()
 }
@@ -395,7 +411,7 @@ $('renderMode').onclick=resetRender
 $('restore').onclick=()=>view==='artifact'?resetRender():chooseScore(null,position)
 $('bgMode').onclick=original
 $('codeMode').onclick=()=>{stop();view='code';panel()}
-$('pin').onclick=()=>{stop();pinned=position;chips();message.focus()}
+$('pin').onclick=()=>{stop();pin(position)}
 const waveTime=e=>clamp(e.offsetX/$('wave').clientWidth,0,1)*m.duration
 $('wave').onpointerdown=e=>{if(e.button===0){drag=waveTime(e);$('wave').setPointerCapture(e.pointerId)}}
 $('wave').onpointerup=e=>{
@@ -403,11 +419,11 @@ $('wave').onpointerup=e=>{
   const t=waveTime(e)
   if(Math.abs(t-drag)>5*m.duration/$('wave').clientWidth){
     range=selectBars(bar(Math.min(t,drag)),bar(Math.max(t,drag)))
-    chips();locate(range.from)
+    locate(range.from)
   }else locate(t)
   drag=null
 }
-$('wave').ondblclick=()=>{range=null;chips();redraw()}
+$('wave').ondblclick=()=>{range=null;redraw()}
 $('wave').onpointercancel=()=>drag=null
 
 function article(tag,time){
@@ -432,10 +448,13 @@ function greet(){
   }
   feed.append(menu)
 }
-function userEntry(prompt,t,extra,positionLabel){
+function userEntry(prompt,revision,cursor,selection){
   feed.querySelector('.suggest')?.remove()
   const d=el('div','','user')
-  d.append(el('small',extra+' · '+(positionLabel||stamp(t))),el('div',prompt,'bubble'));feed.append(d)
+  const meta=['v'+revision]
+  if(cursor)meta.push(cursor)
+  if(selection)meta.push(selection.join('–'))
+  d.append(el('small',meta.join(' · ')),el('div',prompt,'bubble'));feed.append(d)
   return d
 }
 function confirmDecision(id,undo=false){
@@ -460,8 +479,8 @@ function songButton(item){
   b.append(box);return b
 }
 function display(e){
-  const scope=e.selection?[e.selection.start,e.selection.end].join('–'):e.start&&e.end?'第 '+e.start+'–'+e.end+' 小节':'全曲'
-  const u=userEntry(e.prompt||titles[e.action]||'工具调用',e.at,'v'+e.revision+' · '+scope,e.position)
+  const u=userEntry(e.prompt||titles[e.action]||'工具调用',e.revision,e.cursor,
+    e.selection&&[e.selection.start,e.selection.end])
   if(e.reference)u.append(el('small','引用 · '+e.reference.slice(0,72)))
   const a=article((e.engine==='local'?'本地工具':e.engine)+' · '+(titles[e.action]||'工具'),e.created)
   const reply=el('p','',e.error?'warning':'')
@@ -488,7 +507,7 @@ function display(e){
     link.href=r.url;link.download=r.file
     row.append(el('small','MiaCode · '+r.frames+' 帧 · v'+e.revision),button('在右侧查看',show),link)
     if(r.kind==='clip')row.append(button('引用此刻',()=>{
-      node.pause();pinned=r.start+node.currentTime;chips();message.focus()
+      node.pause();pin(r.start+node.currentTime)
     }))
     const media=el('details')
     media.append(el('summary','MiaCode · '+(r.kind==='clip'?'片段':'取帧')+' · '+stamp(r.start)),box)
@@ -516,7 +535,7 @@ function display(e){
       if(e.revision===desk.revision){
         row.append(button('预览候选谱',()=>{
           if(busy)return
-          let t=e.at
+          let t=e.at??position
           if(e.selection)try{t=positions(desk.positions,m.duration).resolve(e.selection.start)}catch{}
           chooseScore(e.proposal,t)
         },'secondary'))
@@ -540,7 +559,7 @@ function display(e){
   }
   if(e.action==='clip'&&e.prompt===titles.clip){
     const record=el('details','','oldClip')
-    record.append(el('summary','历史片段 · '+(e.position||stamp(e.at))+(e.error?' · 未完成':'')),u,a)
+    record.append(el('summary','历史片段'+(e.position?' · '+e.position:'')+(e.error?' · 未完成':'')),u,a)
     feed.append(record)
   }
 }
@@ -555,21 +574,29 @@ function progressList(steps){
 }
 async function send(action='auto'){
   if(busy||!s||(!live&&!native))return
-  let prompt=message.value.trim(),at=pinned??position
+  let prompt=message.value.trim()
   if(!prompt&&action==='auto'&&!simai)return
   if(simai&&action==='auto')action=/片段|视频|\/clip/.test(prompt)?'clip':'frame'
-  const [start,end]=limits()
   if(candidate&&action==='rewrite')return toast('请先应用候选稿或切回原谱')
   if(!prompt)prompt=titles[action]+(simai?' · 临时 Simai':'')
   if(desk.disabled.includes(action))return toast('请先在记忆与工具中启用该功能')
   if(simai&&action!=='clip'&&action!=='frame'&&action!=='auto')return toast('临时 Simai 仅供取帧和渲染，请先移除后再操作工程')
   stop()
-  await watchTurn({prompt,at}, {...opts,selection:range?.refs,...providerFields(),engine:$('engine').value,
-    vision,action,prompt,at,start,end,reference,simai,first,slot:simai?slot:'',candidate,background:true})
+  const body={...opts,...providerFields(),engine:$('engine').value,
+    vision,action,prompt,reference,candidate,background:true}
+  if(simai)Object.assign(body,{simai,first,slot})
+  if(pinned!==null)body.at=pinned
+  else if(!quotedRange&&(action==='frame'||action==='clip'||/^\/(frame|clip)$/i.test(prompt)))
+    body.toolAt=Math.min(position,m.duration-.001)
+  if(quotedRange){
+    body.selection=quotedRange.refs
+    if(quotedRange.name){body.start=quotedRange.start;body.end=quotedRange.end}
+  }
+  await watchTurn(body)
 }
-async function watchTurn(info,body){
+async function watchTurn(info){
   busy=true;configure()
-  const pending=userEntry(info.prompt,info.at,'v'+desk.revision+' · '+scopeText(range))
+  const pending=userEntry(info.prompt,desk.revision,typeof info.at==='number'?stamp(info.at):info.at,info.selection)
   const doing=article('执行中'),phase=$('turnPhase'),cancel=$('stopTurn')
   let cancelling=false,failed=0,last='',wake,request
   const since=performance.now()-(info.elapsed||0)*1000
@@ -593,7 +620,7 @@ async function watchTurn(info,body){
   const scroll=()=>{feed.scrollTop=feed.scrollHeight}
   scroll()
   try{
-    if(body)info=await post('turn',body)
+    if(!info.id)info=await post('turn',info)
     while(info.status==='running'){
       const steps=info.steps
       if(!cancelling&&!failed)phase.textContent=steps.at(-1)?.label||'已提交，等待读取工程'
@@ -632,7 +659,7 @@ async function watchTurn(info,body){
     pending.remove();doing.remove()
     if(!desk.events.some(e=>e.id===event.id)){desk.events.push(event);display(event)}
     if(!event.error){
-      message.value='';pinned=null;reference='';simai='';chips()
+      message.value='';pinned=null;quotedRange=null;reference='';simai='';chips()
     }
     scroll()
   }catch(ex){
@@ -656,7 +683,7 @@ $('openProject').onclick=()=>{
     const b=button('',()=>selectProject(p.id),'project')
     const img=el('img'),label=el('div')
     img.alt='';img.loading='lazy';img.src=p.bga?'/media/'+p.id+'/bg.jpg':'/logo.svg'
-    label.append(el('b',p.title),el('small',[p.difficulty,p.level,p.origin,new Date(p.modified*1000).toLocaleString('zh-CN')].filter(Boolean).join(' · ')))
+    label.append(el('b',p.title),el('small',[draftLabel(p.draft),p.difficulty,p.level,p.origin,new Date(p.modified*1000).toLocaleString('zh-CN')].filter(Boolean).join(' · ')))
     b.append(img,label);list.append(b)
   }
 }
@@ -693,16 +720,21 @@ $('export').onclick=async()=>{
     if(setup.editor)$('buttons').append(button('启动 Majdata',()=>launch('editor'),'secondary'))
   }catch(e){toast(e.message)}
 }
-function scope(){
+function scope(quote){
   stop()
-  dialog('定位与引用','<label>定位方式<select id="scopeMode"><option value="bars">小节</option><option value="beat">小节 : 拍</option><option value="combo">Combo</option></select></label>'+
-    '<div class="row"><label>起点<input id="a" required></label><label>终点<input id="b" required></label><button type="button" id="all">全曲</button></div>'+
+  dialog(quote?'引用范围':'定位与选区','<p>'+(quote?'仅随本条消息发送。点击输入框上方的标签可移除引用。':'选区可用于试听和双手模拟。需要随消息发送时，请点击「引用范围」。')+'</p>'+
+    '<label>定位方式<select id="scopeMode"><option value="bars">小节</option><option value="beat">小节 : 拍</option><option value="combo">Combo</option></select></label>'+
+    '<div class="row"><label>起点<input id="a" required></label><label>终点<input id="b" required></label></div>'+
     '<p id="scopeTips"></p><div id="scopePreview"></div><label>/clip 工具长度（拍）<input id="beats" type="number" min=".125" step="any" required></label>'+
     '<p>每拍为一个四分音符，随谱面变速。仅工具视频限 15 秒，全曲播放不受影响。当前采用 '+desk.positions.source+'。</p>',
-    '选中并定位',()=>{
+    quote?'插入引用':'选中并定位',()=>{
       const r=read()
       range=r;opts.beats=Number($('beats').value)
-      chips();locate(r.from)
+      if(quote){
+        quotedRange=r;chips()
+        modal.addEventListener('close',()=>message.focus(),{once:true})
+      }
+      locate(r.from)
     })
   const mode=$('scopeMode'),a=$('a'),b=$('b'),total=grid.combos.length
   $('beats').value=opts.beats
@@ -729,19 +761,22 @@ function scope(){
       a.value=use?selected[0].slice(1):1
       b.value=use?selected[1].slice(1):Math.max(1,grid.combo(position))
     }else if(beat){
-      a.value=selected?stamp(range.from):position<s.first?'曲首':stamp(position)
+      a.value=selected?(range.from===0?'曲首':stamp(range.from)):position<s.first?'曲首':stamp(position)
       b.value=selected?stamp(range.to):stamp(Math.min(m.duration,grid.seconds(grid.beat(position)+4)))
-    }else [a.value,b.value]=range?limits():[bar(position),bar(position)]
+    }else [a.value,b.value]=range?[range.start,range.end]:[bar(position),bar(position)]
     $('scopeTips').textContent=combo?'共 '+total+' 个判定，含首尾。同押逐个计，长按计起点，星头与各轨尾分计。同刻按正文排序，试听保留同拍音符。':beat?'例如 B2:1 到 B3:2.5，包含起点，不含终点。也可填写曲首、曲末。':'共 '+bars()+' 小节，起止小节均包含。'+(!total?' 有效谱面写入后可使用 Combo。':'')
     preview()
   }
   a.oninput=b.oninput=preview
-  $('all').onclick=()=>{range=null;chips();redraw();modal.close()}
-  $('buttons').prepend(button('只跳转',()=>{try{const start=mode.value==='combo'?'C'+a.value:mode.value==='bars'?'B'+a.value+':1':a.value;locate(grid.resolve(start));modal.close()}catch(e){$('error').textContent=e.message}},'secondary'))
+  if(!quote){
+    $('buttons').prepend(button('只跳转',()=>{try{const start=mode.value==='combo'?'C'+a.value:mode.value==='bars'?'B'+a.value+':1':a.value;locate(grid.resolve(start));modal.close()}catch(e){$('error').textContent=e.message}},'secondary'))
+    if(range)$('buttons').prepend(button('清除选区',()=>{range=null;redraw();modal.close()}))
+  }
   mode.value=range?.refs[0][0]==='C'?'combo':range&&!range.name?'beat':'bars'
   mode.onchange()
 }
-$('scope').onclick=$('bar').onclick=scope
+$('scope').onclick=()=>scope(true)
+$('bar').onclick=()=>scope(false)
 $('paste').onclick=()=>{
   dialog('预览 Simai 片段','<label>粘贴谱面正文或完整 maidata.txt<textarea id="raw" rows="7" placeholder="(128){4}1,2,3,4,5-1[4:1],,,,E" required maxlength="90000"></textarea></label><label>临时难度槽<select id="simaiSlot"><option value="">使用工程难度</option><option value="1">Easy</option><option value="2">Basic</option><option value="3">Advanced</option><option value="4">Expert</option><option value="5">Master</option><option value="6">Re:Master</option><option value="7">Original</option></select></label><label>正文首拍（歌曲秒数）<input id="anchor" type="number" min="0" step="any" required></label><p>仅用于临时渲染，沿用工程音视频。完整文件使用自身的 first 和上方选中的难度。添加后点击取帧，或输入 /clip 渲染片段。</p>','附在消息中',()=>{
     simai=$('raw').value.trim();first=Number($('anchor').value);slot=$('simaiSlot').value;chips()
@@ -885,7 +920,7 @@ function library(){
   search();$('query').focus()
 }
 $('library').onclick=library
-$('guide').onclick=()=>dialog('使用指南','<p>连接模型后直接对话，确认候选稿后才会应用。完整草稿可选全自动或逐阶段审核。已有内容将留在原工程。</p><p>空格播放，方向键逐帧。拖选波形选择小节，双击清空。点击拍位选择起止拍或 Combo。</p><p>B2:1 是第 2 小节第 1 拍。C1 是首个判定。可试用 /frame B2:1、/clip B1:1 8（8 拍）、/hands C1 C16、/stem drums B1:1 B3:1、/review 或 /learn 错位。</p>')
+$('guide').onclick=()=>dialog('使用指南','<p>连接模型后直接对话，确认候选稿后才会应用。完整草稿可选全自动或逐阶段审核。已有内容将留在原工程。</p><p>空格播放，方向键逐帧。拖选波形选择小节，双击清空。点击拍位选择起止拍或 Combo。</p><p>对话默认不附带播放位置或选区。点击「引用位置」或「引用范围」可将它们单独或一起插入下一条消息。</p><p>B2:1 是第 2 小节第 1 拍。C1 是首个判定。可试用 /frame B2:1、/clip B1:1 8（8 拍）、/hands C1 C16、/stem drums B1:1 B3:1、/review 或 /learn 错位。</p>')
 document.addEventListener('keydown',e=>{
   if(modal.open||!s||/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName))return
   if(e.key==='?')$('guide').click()
@@ -893,4 +928,16 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')$('next').click()
   if(e.key==='ArrowLeft')$('prev').click()
 })
-load().catch(e=>toast(e.message))
+load().then(()=>{
+  if($('bootIssue'))$('bootIssue').hidden=true
+}).catch(e=>{
+  console.error('AstraNotes startup',e)
+  stop()
+  document.body.classList.add('landing')
+  native?.layout()
+  const reason=pid?'工程打开失败，可重试或选择其他工程。':'无法读取工程列表，请检查本机工作台服务。'
+  if(!$('bootIssue'))return toast(reason)
+  $('bootMessage').textContent=reason
+  $('bootIssue').classList.add('failed')
+  $('bootHome').hidden=!initial.has('id')
+})

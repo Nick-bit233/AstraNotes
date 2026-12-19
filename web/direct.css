@@ -1,10 +1,11 @@
-#mission{margin:14px 20px 0;padding:12px 15px;border:1px solid #473e65;border-radius:12px;background:linear-gradient(110deg,#30294c,#232237);flex-shrink:0}
+#mission{margin:14px 20px 0;padding:12px 15px;border:1px solid #473e65;border-radius:12px;background:linear-gradient(110deg,#30294c,#232237);flex-shrink:0;max-height:34dvh;overflow:auto;overflow-wrap:anywhere}
 .missionRow,.progress{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .missionRow strong{font-size:14px}
 .missionRow button{font-size:12px;min-height:29px;padding:4px 9px}
 .taskNote{font-size:12px;color:#cbc4df;margin:7px 0}
 .phase{font-size:11px;color:#e5d7ff;padding:2px 8px;background:#473966;border-radius:6px}
-.phase.paused,.phase.review{color:#ffda9c;background:#4b3d24}
+.phase.paused,.phase.review,.phase.pausing,.phase.interrupted{color:#ffda9c;background:#4b3d24}
+.requestAge{color:#e8e2ff;font-variant-numeric:tabular-nums}
 .progress{gap:4px}
 .progress button{min-height:21px;padding:1px 4px;flex:1;background:#343940;color:#aeb3b8;border-radius:4px;font:11px var(--mono)}
 .progress .ready{background:#285047;color:#aef5d9}

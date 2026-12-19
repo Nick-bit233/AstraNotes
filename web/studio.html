@@ -15,6 +15,10 @@
         <button id="import"><i data-icon="plus"></i>新建谱面<i data-icon="arrow"></i></button>
         <button id="fromChart"><i data-icon="code"></i>导入 Simai<i data-icon="arrow"></i></button>
         <button id="openProject" disabled><i data-icon="books"></i>打开工程<i data-icon="arrow"></i></button>
+        <div id="bootIssue" role="status">
+          <span id="bootMessage">工作台加载时间较长。若页面没有响应，请重新加载。</span>
+          <a href="">重新加载</a><a href="/" id="bootHome" hidden>返回首页</a>
+        </div>
       </div>
       <div class="homeArt" aria-hidden="true">
         <svg viewBox="0 0 480 440" fill="none">
@@ -87,9 +91,9 @@
       <div id="attachments"></div>
       <textarea id="message" rows="3" maxlength="2200" placeholder="输入指令或描述想改的地方…"></textarea>
       <div class="row">
-        <button id="pin" title="引用当前播放位置"><i data-icon="pin"></i><span id="pinTime">00:00</span></button>
+        <button id="pin" title="将当前播放位置插入本条消息"><i data-icon="pin"></i>引用位置</button>
+        <button id="scope" title="将小节、拍位或 Combo 范围插入本条消息"><i data-icon="sliders"></i>引用范围</button>
         <button id="paste" title="粘贴一段 Simai 预览"><i data-icon="code"></i>Simai</button>
-        <button id="scope" title="选择小节、拍位或 Combo"><i data-icon="sliders"></i><span id="scopeName">全曲</span></button>
         <div class="fill"></div>
         <select id="engine" aria-label="对话引擎"><option value="local">本地工具</option><option value="llm">模型</option><option value="setup">选择接入方式…</option></select>
         <button id="send" class="primary" title="发送  Enter"><i data-icon="send"></i></button>

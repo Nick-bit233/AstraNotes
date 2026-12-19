@@ -96,7 +96,7 @@ def verify():
         browser = pw.chromium.launch()
         t = browser.new_page(viewport={'width': 1440, 'height': 900})
         errors = []
-        t.on('pageerror', lambda e: errors.append(str(e)))
+        t.on('pageerror', lambda e: errors.append(e.stack or str(e)))
         t.set_default_timeout(30000)
         try:
             t.goto(f'http://127.0.0.1:{server.server_port}/')

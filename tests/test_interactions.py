@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 import app
-from ndua import codex_client, storage, studio, timeline, turns
+from ndua import codex_client, conductor, storage, studio, timeline, turns
+from tests.test_conductor import READ
 from tests.test_studio_v1 import HEADER, META
 
 
@@ -35,6 +36,84 @@ class Interactive(unittest.TestCase):
             render.assert_not_called()
         self.assertFalse((self.folder/'studio.json').exists())
         self.assertFalse((self.folder/'renders').exists())
+
+    def draft(self, status='paused'):
+        job = conductor.new_session('draft-test', 'auto', '全曲', connection='codex')
+        job.update(status=status, revision=1, parts=['已保存', ''])
+        storage.write(self.folder/'goal.json', job)
+        self.enterContext(patch.object(conductor, 'require_tools'))
+        self.enterContext(patch.object(conductor.perception, 'listen', return_value=({}, [], None)))
+        self.addCleanup(studio.workers.pop, str(self.folder), None)
+        return dict(session=job['id'], step=0, engine='llm', connection='codex', codexModel='draft-test')
+
+    def join_draft(self):
+        worker = studio.workers[str(self.folder)][0]
+        worker.join(5)
+        self.assertFalse(worker.is_alive())
+        return storage.required(self.folder/'goal.json')
+
+    def test_resume_orphan_and_pause_safely(self):
+        args = self.draft('running')
+        self.assertEqual(self.client.get('/api/setup').json['projects'][0]['draft'], 'interrupted')
+        (self.folder/'pause.request').touch()
+        started, finish = threading.Event(), threading.Event()
+
+        def model(*args, **kwargs):
+            turns.report('等待测试模型')
+            started.set()
+            finish.wait(5)
+            return READ
+
+        with patch.object(studio.agent, 'complete', side_effect=model) as llm:
+            try:
+                self.assertEqual(self.post('resume', **args).status_code, 200)
+                self.assertTrue(started.wait(3))
+                self.assertEqual(self.post('resume', **dict(args,step=1)).status_code,409)
+                self.assertEqual(self.post('pause', session='stale').status_code,409)
+                self.assertTrue(self.post('pause', **args).json['ok'])
+                status = self.client.get('/api/desk/demo/goal').json
+                self.assertTrue(status['active'] and status['pausing'] and status['interruptible'])
+                self.assertEqual(status['modelProgress'],'等待测试模型')
+            finally:
+                finish.set()
+            job = self.join_draft()
+            llm.assert_called_once()
+        self.assertEqual((job['stage'], job['status']), ('plan', 'paused'))
+        self.assertEqual(job['parts'][0], '已保存')
+        self.assertFalse((self.folder/'pause.request').exists())
+        self.assertEqual(self.post('resume', **args).status_code,409)
+        self.assertEqual(self.client.get('/api/setup').json['projects'][0]['draft'], 'paused')
+
+    def test_interrupt_discards_late_reply_and_resumes_exact_step(self):
+        args = self.draft()
+        started, finish = threading.Event(), threading.Event()
+
+        def model(*args, **kwargs):
+            started.set()
+            finish.wait(5)
+            return READ
+
+        with patch.object(studio.agent, 'complete', side_effect=model):
+            try:
+                self.assertEqual(self.post('resume', **args).status_code,200)
+                self.assertTrue(started.wait(3))
+                self.assertEqual(self.post('pause', interrupt=True, **args).status_code,409)
+                args['step'] = 1
+                self.assertTrue(self.post('pause', interrupt=True, **args).json['ok'])
+            finally:
+                finish.set()
+            job = self.join_draft()
+        self.assertEqual((job['stage'], job['status']), ('understand','paused'))
+        self.assertEqual(job['actions'][0]['failure'], 'interrupted')
+        self.assertFalse(list((self.folder/'sessions').rglob('*-output.json')))
+        with patch.object(studio.agent, 'complete', return_value=READ):
+            self.assertEqual(self.post('resume', mode='review', feedback='保留第一段', **args).status_code,200)
+            job = self.join_draft()
+        self.assertEqual((job['stage'],job['status']), ('plan','review'))
+        self.assertEqual(job['feedback'][-1]['note'], '保留第一段')
+        self.assertEqual(job['id'], args['session'])
+        self.assertEqual(job['parts'], ['已保存', ''])
+        self.assertEqual(len(job['actions']), 2)
 
     @unittest.skipUnless(timeline.EXE.is_file(), 'requires the native timeline helper')
     def test_native_markers_and_clock(self):
@@ -79,6 +158,25 @@ class Interactive(unittest.TestCase):
             self.assertEqual(studio.workspace(self.folder)['events'], [])
             self.assertFalse((self.folder/'proposals').exists())
             self.assertEqual(self.post('turn', prompt='retry').status_code, 200)
+
+            # A draft request has a separate cancellation scope. Interrupting
+            # its HTTP transport must release the lease without applying a reply.
+            waiting.clear()
+            disconnected.clear()
+            args = self.draft()
+            job = storage.required(self.folder/'goal.json')
+            job.update(connection='api', model='loopback')
+            storage.write(self.folder/'goal.json',job)
+            args.update(connection='api')
+            self.assertEqual(self.post('resume', **args).status_code,200)
+            self.assertTrue(waiting.wait(5))
+            args['step']=1
+            self.assertTrue(self.post('pause', interrupt=True, **args).json['ok'])
+            self.assertTrue(disconnected.wait(3))
+            job = self.join_draft()
+            self.assertEqual(job['status'],'paused')
+            self.assertEqual(job['actions'][0]['failure'],'interrupted')
+            self.assertFalse(conductor.occupied(self.folder))
 
     def test_stop_after_commit_keeps_result(self):
         result = self.post('turn', background=True, prompt='test').json

@@ -189,7 +189,6 @@ body.landing>aside,body.landing>main,body.landing>#right,body:not(.landing)>#hom
 #content .project{width:100%;justify-content:start;gap:13px;padding:12px;text-align:left;border-bottom:1px solid var(--line)}
 #content .project div{overflow:hidden}
 #bar{color:var(--accent);font:12px var(--mono);padding:0 4px}
-#scopeName{max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .composer .row{flex-wrap:wrap}
 #scopeTips{min-height:42px}
 #scopePreview{color:var(--accent);min-height:20px}
@@ -209,6 +208,13 @@ button.refLink{display:inline;padding:0 3px;min-height:0;font:inherit;color:var(
 .homeBrand{display:flex;align-items:center;max-width:none;gap:13px;font:800 clamp(38px,4.2vw,52px)/1.4 "Segoe UI",sans-serif;letter-spacing:-2px;margin:0 0 32px}
 .homeBrand img{width:1.25em}
 .homeContent{display:grid;grid-template-columns:minmax(295px,360px) 1fr;align-items:center;gap:clamp(35px,7vw,100px)}
+.homeActions{position:relative}
+/* Leave a usable link even if the entry script itself never starts. */
+#bootIssue{position:absolute;top:100%;width:100%;padding-top:12px;font-size:13px;color:#ffcf9b}
+#bootIssue:not(.failed){visibility:hidden;animation:showBootIssue 0s 6s forwards}
+@keyframes showBootIssue{to{visibility:visible}}
+#bootIssue a{display:inline-block;color:var(--accent);padding:5px 16px 5px 0}
+#bootMessage{display:block}
 .homeActions button{
   width:100%;padding:17px 21px;gap:13px;margin-top:12px;border-radius:13px;
   justify-content:start;text-align:left;font-size:16px;font-weight:600;

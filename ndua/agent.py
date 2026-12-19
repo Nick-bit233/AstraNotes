@@ -53,7 +53,7 @@ def messages_reply(base, model, key, role, message, images, info, max_tokens, ti
         stream=False,
     )
     try:
-        r = requests.post(
+        r = chat_http.post(
             base + '/messages',
             headers={'x-api-key': key, 'anthropic-version': '2023-06-01'},
             json=params,

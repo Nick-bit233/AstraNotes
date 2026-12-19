@@ -1,5 +1,5 @@
 const stageName={critique:'独立审谱',understand:'理解素材',plan:'编排规划',rehearse:'对照试写',write:'直写 Simai',inspect:'检查与渲染',review:'段落复核',final:'全曲复核',done:'最终确认'}
-const statusName={running:'创作中',review:'待你审核',paused:'已暂停',stopped:'已停止',complete:'已完成'}
+const statusName={running:'创作中',review:'待你审核',paused:'已暂停',stopped:'已结束',complete:'已完成',interrupted:'已中断',pausing:'暂停中'}
 const toolName={knowledge:'查阅配置资料',critique:'独立审谱意见',hands:'双手模拟',stem:'分轨观察',understand:'音乐与画面理解',plan:'整体规划',write:'写入 Simai',render:'MiaCode 预览',check:'检查结果',patch:'修改反馈',accept:'段落确认',finish:'全曲确认',preview:'查看片段',listen:'复听',risk:'风险说明',revisit:'重新创作',human:'你的反馈',read:'读谱',protocol:'重试'}
 stageName.tone='动作构思'
 stageName.design='逐段设计'
@@ -25,7 +25,9 @@ Object.assign(toolName,{rehearse:'对照试写',phrasing:'比较乐句',tone:'�
 export function mount(ctx){
   const {$,api,post,el,button,dialog,modal,toast,stop,present,locate,stamp,setup,pid,desk,m,providerFields,rememberModel,selectProject,configure,feed,article,provider,refresh}=ctx
   let job=desk.goal,active=job?.status==='running',waiting=false,last='',historyCount=0,timer
+  let pausing=false,interruptible=false,submitting=false,refreshAgain=false,clock,modelProgress
   const hasJob=()=>!!job&&!['stopped','complete'].includes(job.status)
+  const resumable=()=>job.status==='paused'||(job.status==='running'&&!active)
   function start(){
     stop()
     const fork=Boolean(job||desk.requiresCopy||desk.events.length||desk.state.simai.trim())
@@ -125,9 +127,15 @@ export function mount(ctx){
   function actionLabel(j){
     if(j.status==='review')return '审核 · '+(stageName[j.checkpoint]||'本阶段')
     if(j.status==='complete')return '全曲复核完成'
-    if(j.status==='running'&&!active)return '任务已中断，可以恢复'
     if([8,9,10].includes(j.arrangementVersion)&&['transfer','adapt'].includes(j.stage))return j.stage==='transfer'?'整段仿写':'贴歌改写'
     return stageName[j.stage]||j.stage
+  }
+  function diagnostic(j){
+    const detail=j.diagnostic
+    if(!detail)return ''
+    if(typeof detail!=='string')return detail.problem||''
+    return detail.replace(/pairRun=(\d+)，至少 (\d+)/g,'连续双押 $1 次，至少需要 $2 次')
+      .replace(/slideRun=(\d+)，至少 (\d+)/g,'连续起星 $1 次，至少需要 $2 次')
   }
   function sectionSelect(field,index){
     if(!job?.plan)return
@@ -381,19 +389,39 @@ export function mount(ctx){
     }
     if(j.final)box.append(el('h3','最终评价'),el('p',j.final.summary))
     if(j.final?.formReview)box.append(el('p',j.final.formReview))
-    if(!active&&hasJob())$('buttons').append(button('审核与反馈',feedback,'primary'))
+    if(!active&&hasJob())$('buttons').append(button(resumable()?'继续创作':'审核与反馈',feedback,'primary'))
+  }
+  async function requestPause(interrupt=false,step=job.actions.length){
+    if(submitting||!active)return
+    submitting=true
+    taskBox()
+    try{
+      await post('pause',{session:job.id,step,interrupt})
+      pausing=true
+      if(interrupt)interruptible=false
+    }catch(e){
+      if(interrupt)throw e
+      toast(e.message)
+    }finally{
+      submitting=false;last=''
+      taskBox();await refreshTask()
+    }
+  }
+  function interrupt(){
+    const step=job.actions.length
+    dialog('中断当前模型请求？','<p>将丢弃本次未完成的回复，已保存的段落和采音进度会保留。恢复时将重新请求这一步，服务商可能仍会计费。</p>',
+      '中断并暂停',()=>requestPause(true,step))
   }
   function feedback(){
-    if(active){
-      dialog('暂停后提出建议','<p>正在等待模型或外部工具返回。暂停后保留本次结果，下一次调用前可补充要求。</p>','请求暂停',async()=>{
-        await post('pause',{});toast('已请求暂停，等待当前操作完成')
-      })
-      return
-    }
+    if(active)return requestPause()
     const done=job.status==='complete'
     const waitingReview=job.status==='review'
     const hasParts=job.parts.some(Boolean)
-    dialog(done?'继续改进':'阶段审核与反馈',
+    const resume=resumable()
+    const session=job.id,step=job.actions.length
+    const codex=job.connection==='codex'
+    dialog(done?'继续改进':resume?'继续全曲创作':'阶段审核与反馈',
+      '<p id="resumeSummary"></p>'+
       '<p id="lastReview"></p><label>意见与建议<textarea id="feedback" maxlength="5000" placeholder="例如，第 2 段末尾保留停顿，重新听一下鼓花。"></textarea></label>'+
       '<label>下一步<select id="decision"></select></label>'+
       '<label id="partBox">指定段落<select id="part"></select></label>'+
@@ -402,16 +430,19 @@ export function mount(ctx){
       '<label>接下来的监督方式<select id="mode"><option value="auto">全自动</option><option value="review">逐阶段审核</option></select></label>',
       '确认并继续',async()=>{
         const action=$('decision').value
-        if((action!=='approve'||job.stage!=='done')&&!modelReadyForReview())throw Error('请先在模型接入中选用本任务的模型')
-        const r=await post(action,{...providerFields(),engine:'llm',step:job.actions.length,session:job.id,section:$('part').value||undefined,
-          useOnsets:!!$('useEdited')?.checked,mode:$('mode').value,feedback:$('feedback').value})
-        $('message').value=''
-        const prior=$('missionNote')
-        if(prior){prior.disabled=true;prior.textContent='已提交…'}
+        if(!codex&&(action!=='approve'||job.stage!=='done')&&(!modelReadyForReview()||provider()?.kind==='codex'))throw Error('请先在模型接入中选用本任务的 API 和模型')
+        const connection=codex?{connection:'codex',codexModel:job.model}:providerFields()
+        await post(action,{...connection,engine:'llm',step,session,
+          section:action==='revise'?$('part').value||undefined:undefined,
+          useOnsets:action==='revise'&&!!$('useEdited')?.checked,mode:$('mode').value,feedback:$('feedback').value})
+        if(!resume)$('message').value=''
         last=''
         await refreshTask()
       })
-    $('lastReview').textContent=(job.error||job.history.at(-1)?.summary||'')+'　模型为 '+job.model
+    const where=job.plan?'第 '+(job.index+1)+' / '+job.parts.length+' 段 · ':''
+    $('resumeSummary').textContent=(resume?'从'+where+actionLabel(job)+'继续，保留已保存的进度。':'')+
+      '使用'+(codex?'本机 Codex':' API')+' · '+job.model+'。继续创作会消耗模型额度。'
+    $('lastReview').textContent=[job.error,diagnostic(job)].filter(Boolean).join('　')||job.history.at(-1)?.summary||''
     if(!done)$('decision').append(new Option(waitingReview?'通过本阶段':'继续上次任务',waitingReview?'approve':'resume'))
     $('decision').append(new Option(hasParts?'按建议重写指定段落':'按建议重做本阶段','revise'))
     if($('openSampling'))$('openSampling').onclick=()=>$('onsets').click()
@@ -421,10 +452,11 @@ export function mount(ctx){
     }
     $('decision').onchange()
     $('mode').value=job.mode
-    $('feedback').value=$('message').value
+    if(!resume)$('feedback').value=$('message').value
     sectionSelect('part',Math.max(0,(job.accepted?.at(-1)||job.index+1)-1))
-    if(!done)$('buttons').prepend(button('结束并保留草稿',async()=>{
-      try{await post('stop',{});modal.close();refreshTask()}catch(e){$('error').textContent=e.message}
+    if(!done)$('buttons').prepend(button('结束任务…',()=>{
+      dialog('结束全曲创作？','<p>结束后无法从此任务继续。工程将保留当前版本，未写入正文的段落仅保存在任务记录中。若要稍后继续，请取消并保持暂停。</p>',
+        '确认结束任务',async()=>{await post('stop',{session,step});await refreshTask()})
     },'warning'))
   }
   function modelReadyForReview(){
@@ -432,18 +464,41 @@ export function mount(ctx){
   }
   function taskBox(){
     const box=$('mission')
+    clearInterval(clock)
     box.hidden=!job;box.replaceChildren()
     if(!job)return
     box.dataset.actions=String(job.actions.length)
-    const row=el('div','','missionRow'),state=el('span',statusName[job.status]||'','phase '+job.status)
+    const status=active&&pausing?'pausing':job.status==='running'&&!active?'interrupted':job.status
+    const badge=document.querySelector('#projects .active small')
+    if(badge)badge.textContent=ctx.draftLabel(status)||job.model
+    const row=el('div','','missionRow'),state=el('span',statusName[status]||'','phase '+status)
+    state.setAttribute('role','status')
     row.append(state,el('strong',actionLabel(job)),el('div','','fill'),button('理解与规划',taskDialog,'secondary','books'))
     if(job.status!=='stopped'){
-      const b=button(active?'暂停':job.status==='complete'?'继续改进':'审核与反馈',feedback,active||job.status==='complete'?'secondary':'primary')
+      const title=active?(pausing?'暂停中…':'暂停创作'):resumable()?'继续创作':job.status==='complete'?'继续改进':'审核与反馈'
+      const b=button(title,feedback,active||job.status==='complete'?'secondary':'primary')
+      b.disabled=submitting||active&&pausing
       b.id='missionNote';row.append(b)
+      if(active&&pausing&&interruptible&&!submitting)row.append(button('中断本次请求',interrupt,'warning'))
     }
     box.append(row)
-    const name=job.plan?.segments[job.index]?.name||'正在理解音乐与画面'
-    box.append(el('div',(job.mode==='auto'?'全自动':'逐阶段审核')+' · '+(job.plan?(([8,9,10].includes(job.arrangementVersion)?job.parts.filter(Boolean).length:(job.accepted||[]).length)+' / '+job.parts.length+' 段 · '+name):name)+' · '+job.actions.length+' 次请求','taskNote'))
+    if(active&&pausing)box.append(el('div','已请求暂停。当前操作完成后会保存结果，不再开始下一步。','taskNote'))
+    else if(active&&modelProgress)box.append(el('div',modelProgress,'taskNote'))
+    if(status==='interrupted')box.append(el('div','上次服务已退出。可从最后保存的步骤恢复。','taskNote'))
+    const part=job.plan?.segments[job.index],saved=job.parts.filter(Boolean).length
+    const progress=part?' · 第 '+(job.index+1)+' 段 '+part.name+' · 已写 '+saved+' / '+job.parts.length+' 段':''
+    const line=el('div',(job.mode==='auto'?'全自动':'逐阶段审核')+progress+' · '+job.actions.length+' 次请求','taskNote')
+    const call=job.actions.at(-1)
+    if(active&&call?.time&&!('elapsed' in call)){
+      const age=el('span','','requestAge')
+      const update=()=>{
+        const seconds=Math.max(0,Math.floor(Date.now()/1000-call.time))
+        age.textContent='本次已等待 '+Math.floor(seconds/60)+'分'+seconds%60+'秒'
+      }
+      update();clock=setInterval(update,1000);line.append(' · ',age)
+    }
+    box.append(line)
+    if(saved&&!desk.state.simai.trim()&&hasJob())box.append(el('div','段落已保存到草稿，尚未写入工程正文。','taskNote'))
     if([7,8,9,10].includes(job.arrangementVersion)){
       const m=job.movements?.[job.index]
       if(job.sampling&&!job.sampling.locked){
@@ -451,7 +506,7 @@ export function mount(ctx){
         box.append(el('div','已完成采音 '+progress.join(' / ')+' 段','taskNote'))
       }
       if(m?.uses?.[0])box.append(el('div','主参考 · '+m.uses[0].title,'taskNote'))
-      if(job.diagnostic)box.append(el('div',String(job.diagnostic),'taskNote'))
+      if(diagnostic(job))box.append(el('div',diagnostic(job),'taskNote'))
     }
     if(job.arrangementVersion===6){
       const c=job.controls,a=job.musicAudit?.v6
@@ -474,7 +529,7 @@ export function mount(ctx){
     if(job.plan){
       const progress=el('div','','progress')
       job.plan.segments.forEach((s,i)=>{
-        const item=button(String(i+1),()=>locate(s.start),(job.accepted||[]).includes(i+1)?'ready':i===job.index?'now':'')
+        const item=button(String(i+1),()=>locate(s.start),i===job.index&&hasJob()?'now':job.parts[i]?'ready':'')
         item.title=s.name+' · '+stamp(s.start)+'–'+stamp(s.end)
         progress.append(item)
       })
@@ -541,22 +596,24 @@ export function mount(ctx){
     }catch(e){toast(e.message)}
   }
   async function refreshTask(){
-    if(waiting)return
+    if(waiting){refreshAgain=true;return}
     waiting=true;clearTimeout(timer)
     try{
       const info=await api('/api/desk/'+pid+'/goal')
       if(!info.goal)return
-      const mark=[info.goal.id,info.goal.status,info.active,info.revision,info.goal.stage,info.goal.history.length,info.goal.actions.length].join('/')
+      const mark=[info.goal.id,info.goal.status,info.active,info.pausing,info.interruptible,info.modelProgress,info.revision,info.goal.stage,info.goal.history.length,info.goal.actions.length,info.goal.actions.at(-1)?.elapsed].join('/')
       if(mark!==last){
         const changed=info.revision!==desk.revision||info.goal.status!==job?.status
         last=mark;job=desk.goal=info.goal;active=info.active&&job.status==='running'
+        pausing=active&&(info.pausing??pausing);interruptible=!!info.interruptible;modelProgress=info.modelProgress
         if(changed)refresh(await api('/api/desk/'+pid))
         taskBox();timeline()
       }
     }catch(e){toast(e.message)}
     finally{
       waiting=false
-      if(active||job?.status==='running')timer=setTimeout(refreshTask,2000)
+      if(refreshAgain){refreshAgain=false;timer=setTimeout(refreshTask,0)}
+      else if(active||job?.status==='running')timer=setTimeout(refreshTask,pausing?600:2000)
     }
   }
   function editor(){
@@ -582,9 +639,9 @@ export function mount(ctx){
        bpm:Number($('bpm').value),first:Number($('offset').value)})
     for(const k of ['Easy','Basic','Advanced','Expert','Master','Re:Master','Original'])$('difficulty').append(new Option(k,k))
     for(const [name,value] of Object.entries({difficulty:s.difficulty,rating:s.level,songName:s.title,artistName:s.artist,designer:s.designer,bpm:s.bpm,offset:s.first,scoreText:s.simai}))$(name).value=value
-    $('scoreText').readOnly=readonly;$('editFields').hidden=working;$('whichBox').hidden=!partial||active
-    $('editHint').textContent=readonly?'任务运行中。暂停后可编辑已写入的段落。':working?'只修改当前段落，恢复任务时重新检查。':'正文需包含 BPM、分音和终止符 E。'
-    if(partial&&!active){
+    $('scoreText').readOnly=readonly;$('editFields').hidden=working;$('whichBox').hidden=!partial
+    $('editHint').textContent=readonly?(partial?'当前可查看已保存的段落，暂停后可编辑。':'任务尚未写入段落。'):working?'只修改当前段落，恢复任务时重新检查。':'正文需包含 BPM、分音和终止符 E。'
+    if(partial){
       sectionSelect('which',job.index)
       $('which').onchange=()=>$('scoreText').value=job.parts[Number($('which').value)-1]
       $('which').onchange()
@@ -599,5 +656,9 @@ export function mount(ctx){
   }
   $('edit').onclick=editor
   taskBox();timeline()
-  if(job)refreshTask()
+  if(job){
+    refreshTask()
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTask()})
+    window.addEventListener('focus',()=>{if(!active)refreshTask()})
+  }
 }

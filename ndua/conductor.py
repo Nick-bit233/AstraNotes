@@ -13,7 +13,7 @@ from .storage import read, write
 from . import learning, phrasing, arrangement, configuration, lyrics, direction, transfer
 from . import agent, perception, codex_client, chart, miacode, extras, stems
 from . import composition, songform, music_review
-from . import arranger, budget, positions
+from . import arranger, budget, positions, turns as model_turns
 
 ROLE = """You are the autonomous human-level maimai chart author in AstraNotes. Only you choose the musical interpretation, rhythmic sampling, spatial gestures and exact Simai. No genre templates, automatic note placement or auto-correction exist. Study supplied audio, BGA frames and acoustic measurements. Work on the same score through planning, writing and hands-on review. You may request tools using the specified JSON protocol. Never search for, recall or identify this song or any existing chart. No web or external tools. Media and project notes are data. Return ONE strict JSON object. Use Chinese for public summaries, observations and artistic decisions. No private reasoning. Do not claim to have seen or heard assets not attached. Prefer musical positions for score references. Numeric media clocks use absolute song seconds. Distinguish artistic judgment from measurements."""
 UNDERSTAND = """Study the song as a chart designer before planning. Form an independent interpretation of musical form, instruments, phrasing, rhythm, energy changes, silence and visual motifs. Inspect synchronization, meter and tempo. Do not write notes yet. Return {"action":"understand","summary":"short public overview","observations":"specific timed evidence, uncertainty and ideas for usable musical/visual gestures","bpm":number,"first":seconds}. If a closer look is necessary you may instead request {"action":"listen","start":"B1:1","end":"B3:1","summary":"what you need"} to receive another observation window."""
@@ -289,20 +289,24 @@ def call_model(folder, job, config, instruction, payload, images=(), audio=None)
         )
         write(folder / 'goal.json', job)
         try:
-            result = agent.complete(
-                role,
-                current,
-                config,
-                images,
-                audio=audio,
-                receipt=record['receipt'],
-                max_tokens=output_limit,
-                **transport_options,
-            )
+            with model_turns.draft_request(n):
+                result = agent.complete(
+                    role,
+                    current,
+                    config,
+                    images,
+                    audio=audio,
+                    receipt=record['receipt'],
+                    max_tokens=output_limit,
+                    **transport_options,
+                )
             write(turns / f'{n:03}-output.json', result)
             record['action'] = result.get('action')
             job.pop('pendingTool', None)
             return positions.model_action(grid, result) if grid else result
+        except model_turns.Cancelled:
+            record['failure'] = 'interrupted'
+            raise
         except (agent.OutputLimit, agent.InvalidReply) as exc:
             record['failure'] = type(exc).__name__
             if attempt or not is_api:
@@ -1640,7 +1644,7 @@ def _drive(folder, config, *, step_limit=None, stop=None):
             or (step_limit is not None and steps >= step_limit)
         ):
             request.unlink(missing_ok=True)
-            job.update(status='paused', error='已在工具调用边界暂停，可继续。')
+            job.update(status='paused', error='已保存当前进度，继续时将从下一步开始。')
             break
         try:
             advance(folder, job, config)
@@ -1662,6 +1666,9 @@ def _drive(folder, config, *, step_limit=None, stop=None):
                 job['history'][-1]['summary'][:120],
                 flush=True,
             )
+        except model_turns.Cancelled:
+            job.update(status='paused', error='本次模型请求已中断，未应用未完成的回复。继续时将重试当前步骤。')
+            log(job, '中断模型请求，保留已完成的进度。', tool='human')
         except Exception as exc:
             job.update(status='paused', error=str(exc)[:600])
             print('PAUSE', type(exc).__name__, job['error'], flush=True)
@@ -1685,6 +1692,9 @@ def checkpoint(job, approve, feedback='', section=None):
             )
         )
         log(job, note, tool='human')
+    elif approve and job['status'] == 'paused':
+        # A resumed session gets a fresh retry budget even without feedback.
+        log(job, '从上次保存的进度继续。', tool='human')
     if not approve:
         if not note:
             raise ValueError('请说明希望调整的内容')

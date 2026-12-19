@@ -10,7 +10,8 @@ from playwright.sync_api import sync_playwright
 from werkzeug.serving import make_server
 
 import app
-from ndua import media, storage, studio
+from ndua import conductor, media, storage, studio, turns
+from tests.test_conductor import READ
 from tests.test_studio_v1 import META
 
 SCORE = '(120){4}1b/2x,3h[4:2],6,8-4[4:2],,C,3w7[4:2],,,,7,8,1,2,' + ','*22 + '1/4,E'
@@ -84,21 +85,30 @@ def verify():
             p.click('#play')
             assert p.evaluate('window.hits') == 0
             assert not calls and not llm.called, calls
+            p.click('#pin')
+            p.click('#scope')
+            p.click('#buttons .primary')
+            assert p.locator('#attachments button').count()==2
             p.fill('#message','等待测试')
             p.click('#send')
             p.wait_for_selector('#turnPhase:text("等待模型回复")')
             assert sent.is_set()
+            assert {'cursor','at','selection','selectedBars'} <= llm.call_args.args[1].keys()
             p.reload()
             p.wait_for_selector('#turnPhase:text("等待模型回复")')
             p.screenshot(path=shots/'progress.png')
             p.click('#stopTurn')
             p.wait_for_selector('#send:enabled')
             assert p.input_value('#message') == '等待测试'
+            assert p.locator('#attachments button').count()==2
+            p.locator('#attachments button').first.click()
+            p.locator('#attachments button').first.click()
             assert not studio.workspace(folder)['events']
             p.fill('#message','写一段')
             p.click('#send')
             pause.set()
             p.get_by_text('预览候选谱', exact=True).click()
+            assert not {'at','cursor','selection','selectedBars'} & llm.call_args.args[1].keys()
             p.wait_for_selector('#sourceName:text("全曲实时")')
             assert len(studio.workspace(folder)['events']) == 1
             assert len(list((folder/'proposals').glob('*.json'))) == 1
@@ -147,8 +157,47 @@ def verify():
             p.click('#buttons .primary')
             p.wait_for_selector('#version:text("v3")')
             assert not storage.required(folder/'project.json')['state']['simai']
+            # Recover an orphaned draft in a fresh browser session, including
+            # the original Codex model, without sending any external requests.
+            draft=conductor.new_session('draft-model','auto','test',connection='codex')
+            draft.update(revision=3)
+            storage.write(folder/'goal.json',draft)
+            def wait_for_cancel(role, context, config, *args, **kwargs):
+                assert config[1]=='draft-model'
+                deadline=time.monotonic()+15
+                while time.monotonic()<deadline:
+                    turns.check()
+                    time.sleep(.025)
+                raise AssertionError('model was not interrupted')
+            llm.side_effect=wait_for_cancel
+            with patch.object(conductor,'require_tools'), \
+                    patch.object(conductor.perception, 'listen', return_value=({}, [], None)):
+                p.evaluate('sessionStorage.clear()')
+                p.reload()
+                p.wait_for_selector('#mission .interrupted')
+                p.click('#missionNote:text("继续创作")')
+                assert 'draft-model' in p.inner_text('#resumeSummary')
+                p.click('#buttons .primary')
+                p.wait_for_selector('#mission .requestAge')
+                p.click('#missionNote:text("暂停创作")')
+                p.wait_for_selector('#mission .pausing')
+                p.reload()
+                p.click('#mission button:text("中断本次请求")')
+                p.click('#buttons .primary')
+                p.wait_for_selector('#mission .paused')
+                assert storage.required(folder/'goal.json')['actions'][0]['failure']=='interrupted'
+                p.reload()
+                llm.side_effect=None
+                llm.return_value=READ
+                p.click('#missionNote:text("继续创作")')
+                p.select_option('#mode','review')
+                p.click('#buttons .primary')
+                p.wait_for_selector('#mission .review')
+                resumed=storage.required(folder/'goal.json')
+                assert resumed['id']==draft['id'] and resumed['stage']=='plan'
+                assert len(resumed['actions'])==2
             assert not errors, errors
-            print('PASS: blank, welcome, model selection, reload, stop, retry, full candidate, seek, cache, apply, undo')
+            print('PASS: playback, chat, apply, undo, recover draft, pause, interrupt, resume after reload')
         except Exception:
             print(errors, calls, p.locator('body').inner_text()[-500:])
             p.screenshot(path=shots/'interaction-error.png')

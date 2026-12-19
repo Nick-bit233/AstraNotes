@@ -8,47 +8,76 @@ export function practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,sta
       '<label>终点 · 小节:拍 / Combo<input id="toolB"></label>'+
       '<button id="allSong" type="button" class="secondary">整曲</button></div>'
   }
-  function controls(){
-    const [a,b]=windowForTool()
+  function controls(whole=false){
+    const [a,b]=windowForTool(whole)
     $('toolA').value=a;$('toolB').value=b
     $('allSong').onclick=()=>{$('toolA').value='曲首';$('toolB').value='曲末'}
     return ()=>resolveRange($('toolA').value,$('toolB').value)
   }
-  function player(node,range){
+  function resume(audio){
+    audio.play().catch(e=>{
+      if(audio===current&&e.name!=='AbortError')$('error').textContent=e.message
+    })
+  }
+  function player(node,range,free=false){
     current=new Audio(url('mix'))
     const audio=current
     audio.preload='auto';audio.controls=true;node.append(audio)
-    audio.onloadedmetadata=()=>{audio.currentTime=range()[0]}
+    // The native stem transport is free to seek throughout the song. Only an
+    // explicit audition or loop should impose the bounds shown in the form.
+    const initial=range()
+    let bounds=free?null:initial
+    audio.currentTime=initial[0]
     const transport=el('div','','row')
-    const play=button('从起点试听',async()=>{try{
-      audio.currentTime=range()[0];await audio.play()
+    const play=button('从起点试听',()=>{try{
+      bounds=range();$('error').textContent=''
+      audio.currentTime=bounds[0];resume(audio)
     }catch(e){$('error').textContent=e.message}},'secondary','play')
     const repeat=el('input');repeat.type='checkbox'
     const label=el('label','循环范围');label.prepend(repeat)
-    audio.ontimeupdate=()=>{
-      if(!audio.paused&&audio.currentTime>=range()[1]){
-        if(repeat.checked)audio.currentTime=range()[0]
-        else audio.pause()
+    repeat.onchange=()=>{
+      if(!repeat.checked)return
+      try{
+        bounds=range();$('error').textContent=''
+        if(audio.currentTime<bounds[0]||audio.currentTime>=bounds[1])audio.currentTime=bounds[0]
+      }catch(e){repeat.checked=false;$('error').textContent=e.message}
+    }
+    if(free){
+      const clear=()=>{bounds=null;repeat.checked=false}
+      for(const id of ['toolA','toolB'])$(id).oninput=clear
+      $('allSong').addEventListener('click',clear)
+      audio.onseeking=()=>{
+        if(bounds&&(audio.currentTime<bounds[0]-.001||audio.currentTime>=bounds[1]))clear()
       }
     }
-    audio.onended=()=>{if(repeat.checked)play.click()}
+    function finish(){
+      if(!bounds||audio!==current)return
+      if(!repeat.checked)audio.pause()
+      audio.currentTime=bounds[0]
+      if(free&&!repeat.checked)bounds=null
+      if(repeat.checked&&audio.paused)resume(audio)
+    }
+    audio.ontimeupdate=()=>{
+      if(bounds&&!audio.paused&&!audio.seeking&&audio.currentTime>=bounds[1])finish()
+    }
+    audio.onended=finish
     transport.append(play,label,button('引用此刻',()=>{const t=audio.currentTime;modal.close();locate(t);quote(t)},'secondary','pin'))
     node.append(transport)
     return audio
   }
   $('sources').onclick=()=>{
     stop()
-    dialog('分轨试听 · HDemucs',header()+'<p>人声、鼓、贝斯和其他伴奏同步到原曲。分离结果可能串音。</p><div class="row" id="channels"></div><div class="labAudio" id="listenBox"></div><p id="stemInfo"></p>')
-    const range=controls(),audio=player($('listenBox'),range)
+    dialog('分轨试听 · HDemucs',header()+'<p>播放器可自由拖动，默认播放至曲末。点击「从起点试听」按上方范围播放。</p><div class="row" id="channels"></div><div class="labAudio" id="listenBox"></div><p id="stemInfo"></p>')
+    const range=controls(true),audio=player($('listenBox'),range,true)
     const names={mix:'原曲',vocals:'人声',drums:'鼓',bass:'贝斯',other:'其他伴奏'}
     let last='mix'
     for(const [key,title] of Object.entries(names)){
-      const b=button(title,async()=>{
+      const b=button(title,()=>{
         if(last===key)return
         const at=audio.currentTime,playing=!audio.paused
         audio.pause()
-        audio.onloadedmetadata=async()=>{audio.currentTime=at;if(playing)await audio.play()}
-        audio.src=url(key);audio.load()
+        audio.src=url(key);audio.load();audio.currentTime=at
+        if(playing)resume(audio)
         $('channels').querySelector('.selected')?.classList.remove('selected');b.classList.add('selected')
         $('stemInfo').textContent='当前声轨 · '+title
         last=key

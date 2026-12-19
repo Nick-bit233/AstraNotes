@@ -78,8 +78,8 @@ class Workflow(unittest.TestCase):
         app.initialize(self.folder, 'song', META)
         self.state = storage.required(self.folder/'project.json')['state']
 
-    def post(self, action, **kw):
-        return self.client.post('/api/desk/demo/'+action, json=dict(revision=1, **kw), headers=HEADER)
+    def post(self, route, **kw):
+        return self.client.post('/api/desk/demo/'+route, json=dict(revision=1, **kw), headers=HEADER)
 
     def test_import(self):
         raw = ('\ufeff&title=title\n&artist=artist\n&des=alice\n&first=.1\n&first_4=.75\n'
@@ -129,6 +129,33 @@ class Workflow(unittest.TestCase):
             self.post('turn',prompt='test')
             self.assertEqual(self.post('start',engine='llm').status_code,409)
 
+    def test_chat_citations_are_optional_per_turn(self):
+        app.write(self.folder,dict(self.state,simai=SCORE),1)
+        with patch.object(studio.agent,'complete',return_value=dict(tool='answer',comment='好')) as model:
+            def send(**kwargs):
+                r = self.post('turn',engine='llm',prompt='整体看看',**kwargs)
+                self.assertEqual(r.status_code,200,r.json)
+                return r.json, model.call_args.args[1]
+
+            event, ctx = send()
+            self.assertFalse({'at','cursor','selectedBars','selection'} & ctx.keys())
+            self.assertFalse({'at','cursor','position','start','end','selection'} & event.keys())
+            self.assertEqual(ctx['score'], SCORE)
+            event, ctx = send(at=0)
+            self.assertEqual(ctx['at'], 0)
+            self.assertEqual(event['cursor'],ctx['cursor'])
+            self.assertNotIn('selection',ctx)
+            self.assertNotIn('selectedBars',ctx)
+            self.assertNotIn('position',ctx['history'][0])
+            event, ctx = send(selection=['C1','C4'])
+            self.assertEqual(ctx['selection']['end'],'C4')
+            self.assertNotIn('position',event)
+            self.assertNotIn('cursor',ctx)
+            self.assertNotIn('at',ctx)
+            event, ctx = send()
+            self.assertFalse({'at','cursor','selectedBars','selection'} & ctx.keys())
+            self.assertEqual(ctx['history'][-1]['selection']['end'],'C4')
+
     def test_chat_history_and_model_tool(self):
         app.write(self.folder,dict(self.state,simai=SCORE),1)
         with patch.object(studio.agent,'complete',side_effect=[
@@ -142,9 +169,14 @@ class Workflow(unittest.TestCase):
             self.assertEqual(ctx['history'][0]['selection']['end'],'C4')
             self.assertEqual(render.call_args.args[4:6],(1.5,2.5))
             self.assertEqual(ctx['positions']['combo'],11)
+            self.assertNotIn('cursor',r.json)
+            self.assertNotIn('position',studio.chat_history(r.json))
             e = self.post('turn',prompt='/clip B2:1.5 2').json
             self.assertFalse(e.get('error'),e)
             self.assertEqual(render.call_args.args[4:6],(3.5,2))
+            e = self.post('turn',action='frame',prompt='取当前帧',toolAt=4.25).json
+            self.assertEqual(render.call_args.args[4],4.25)
+            self.assertNotIn('cursor',e)
             self.assertTrue(self.post('turn',prompt='/frame C100').json['error'])
 
     def test_draft_prompt(self):
