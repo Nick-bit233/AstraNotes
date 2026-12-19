@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AstraNotes · 配置观察</title>
+<style>
+:root{color-scheme:dark;font:15px/1.7 "Microsoft YaHei UI",system-ui;color:#e6edf3;background:#151422;--lime:#c7afff;--edge:#403d56}
+*{box-sizing:border-box}body{max-width:1180px;margin:24px auto 55px;padding:0 20px}
+header,.tabs,.line{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{margin-bottom:24px}
+header b{font:italic 900 25px Arial;color:var(--lime);letter-spacing:-1px}
+h1,h2,p{margin:0}h1{font-size:18px}h2{font-size:20px}
+small,p{color:#b5c3d0}small{font-size:12px}
+a{color:#a6d4ff;text-decoration:none}header a{margin-left:auto}
+button{font:inherit;border:1px solid var(--edge);border-radius:8px;background:#161e26;padding:7px 16px;color:#eaf0f6;cursor:pointer}
+button.on,button:hover{background:#293b29;color:var(--lime);border-color:#7e9f68}
+.grid{display:grid;grid-template-columns:285px minmax(0,1fr);gap:14px;margin:18px 0}
+section,aside{background:#171f28;border-radius:13px;border:1px solid var(--edge);padding:17px}
+aside button{width:100%;text-align:left;margin-top:8px;padding:7px 10px;font-size:14px;word-break:break-word}
+aside button small{display:block}#why{border-left:3px solid var(--lime);padding:8px 15px;background:#18271e;color:#dceace;margin-top:15px}
+#reason{margin:12px 0;font-size:14px;color:#b9dcff}
+#view{display:block;width:100%;border-radius:9px}
+table{border-collapse:collapse;width:100%;margin-top:12px}
+td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--edge);font:14px/1.5 Consolas,monospace;overflow-wrap:anywhere}
+th{color:#9dadbe;font-size:12px}
+tr.active td{color:var(--lime);background:#1e3026}
+#list{max-height:600px;overflow:auto}
+footer,details{font-size:13px;color:#9dacbe}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:720px){.grid{grid-template-columns:1fr}body{margin-top:16px;padding:0 10px}aside,section{padding:12px}#list{max-height:155px}.tabs{gap:6px}.tabs button{padding:6px 11px}td,th{font-size:11px;padding:4px 2px}header a{margin:0}}
+</style></head>
+<body><header><b>AstraNotes</b><h1>谱面配置观察</h1><a href="observation-examples.json">模型输入示例 ↗</a></header>
+<div class="tabs" id="tags"></div><div id="why"></div>
+<div class="grid"><aside><small>选择一张参考谱 · 按转录时间显示</small><div id="list"></div></aside>
+<section id="body"><h2 id="song"></h2><div id="info" class="line"></div><p id="reason"></p><div id="graphic"></div><small id="origin"></small><table id="events"></table>
+<details><summary>展开这一片段的模型观察数据</summary><pre id="raw"></pre></details></section></div>
+<footer>Data from <a href="https://dxrating.net/developers">DXRating</a>　·　<a href="https://mai-notes.com/">mai-notes</a>　·　<a href="https://majdata.net/">Majdata Net</a>
+<p>本页为离线示例。整谱标签来自社区，片段是按 MiaCode 事件定位的候选。图中不能直接读出真实滑行形状或左右手分工。在 AstraNotes 工作台可以进一步筛选、按秒查看和固定参考。</p></footer>
+<script>
+const samples=__EXAMPLES__
+const $=id=>document.getElementById(id)
+const el=(t,text='',cls='')=>{const e=document.createElement(t);e.className=cls;e.textContent=text;return e}
+__GRAPH__
+function ref(url,label){let link=el('a',label+' ↗');link.target='_blank';link.rel='noreferrer';link.href=url;return link}
+function show(r){
+ const s=r.sheet
+ $('song').textContent=s.title
+ $('info').replaceChildren(el('small',[s.designer,s.type.toUpperCase(),s.difficulty.toUpperCase(),s.level].filter(Boolean).join(' · ')),ref(s.url,s.source==='dx'?'DXRating':'Majdata Net'))
+ if(s.playerUrl)$('info').append(ref(s.playerUrl,'mai-notes'))
+ $('reason').textContent=r.match?r.match.why:r.scope+'。标签可能来自另一种定义，不能据此声称召回到例子。'
+ const view=timingDiagram(r,el);view.id='view'
+ $('graphic').replaceChildren(view)
+ $('origin').textContent=r.clock+'　·　'+r.scope
+ const table=$('events');table.replaceChildren()
+ const head=el('tr');for(const label of ['起点 (s)','原格','动作','滑行或长按 (s)'])head.append(el('th',label))
+ table.append(head)
+ for(const x of r.events){
+  const row=el('tr')
+  if(r.match&&x.t>=r.match.start&&x.t<=r.match.end)row.classList.add('active')
+  for(const t of [x.t.toFixed(3),x.cell||'·',x.k+' '+x.p,x.end?((x.move??x.t).toFixed(3)+' → '+x.end.toFixed(3)):''])row.append(el('td',t))
+  table.append(row)
+ }
+ $('raw').textContent=JSON.stringify(r,null,2)
+}
+for(const tag of ['错位','一笔画','扫键']){
+ const group=samples.filter(x=>x.tag===tag)
+ if(!group.length)continue
+ const b=el('button',tag+' · '+group.length)
+ b.onclick=()=>{
+  $('tags').querySelector('.on')?.classList.remove('on');b.classList.add('on')
+  $('why').textContent=group[0].concept.observe+' '+group[0].concept.caution
+  const list=$('list');list.replaceChildren()
+  for(const r of group){
+   const btn=el('button',r.sheet.title)
+   btn.append(el('small',(r.sheet.source==='dx'?'官谱转录':'自制')+'　'+r.sheet.level+'　'+(r.match?r.at.toFixed(3)+' s':'仅标签')))
+   btn.onclick=()=>{list.querySelector('.on')?.classList.remove('on');btn.classList.add('on');show(r)}
+   list.append(btn)
+  }
+  list.firstChild.click()
+ }
+ $('tags').append(b)
+}
+$('tags').firstChild?.click()
+</script></body></html>

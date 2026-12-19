@@ -1,0 +1,1459 @@
+{
+  "round": 2,
+  "rev": 252,
+  "labels": [
+    {
+      "id": "T001",
+      "name": "叠键",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "短纵",
+      "parents": [],
+      "near": [
+        "T002"
+      ],
+      "exclusive": [
+        "T002",
+        "T003"
+      ],
+      "related": [],
+      "note": "在同一个键位出现快速击打至少2次的音符，没有硬性的数量限制，但通常在2-5次。视具体情况可以被称为二纵/二叠，三纵/三叠，以此类推。叠键可以与多种配置复合，例如可以散打中可以嵌套叠键。建议”纵连“配置至少包含一个完整的小节按同一个按键，因此叠键与纵连互斥。叠键可以双押，不区分双押叠键和单押叠键。"
+    },
+    {
+      "id": "T002",
+      "name": "纵连",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "同键连打、縦連、Jacks",
+      "parents": [],
+      "near": [
+        "T001",
+        "T035"
+      ],
+      "exclusive": [
+        "T001"
+      ],
+      "related": [
+        "T035"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T003",
+      "name": "双押纵连",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [
+        "T002"
+      ],
+      "near": [],
+      "exclusive": [
+        "T001"
+      ],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T004",
+      "name": "交互",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "两点交替、トリル、Trill",
+      "parents": [],
+      "near": [
+        "T016",
+        "T010"
+      ],
+      "exclusive": [
+        "T1797247863200"
+      ],
+      "related": [],
+      "note": "至少需要包含左右交替共四下，互斥于”三角“（即左右左/右左右的交互）"
+    },
+    {
+      "id": "T005",
+      "name": "位移交互",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "移动交互",
+      "parents": [
+        "T004"
+      ],
+      "near": [
+        "T006",
+        "T016",
+        "T1797248147600"
+      ],
+      "exclusive": [
+        "T006"
+      ],
+      "related": [],
+      "note": "在交互过程中改变键位（通常有明确的方向性或规律），或连续分为多组，需要在衔接时进行位移的交互。"
+    },
+    {
+      "id": "T006",
+      "name": "轴交互",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "軸押しトリル",
+      "parents": [
+        "T004"
+      ],
+      "near": [
+        "T005"
+      ],
+      "exclusive": [
+        "T005"
+      ],
+      "related": [],
+      "note": "一只手的位置固定，另一只手的位置在处理过程中改变的交互，其中的位移可以是左右交替的，也可以是循环的"
+    },
+    {
+      "id": "T007",
+      "name": "扫键",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "流し、Swipe",
+      "parents": [],
+      "near": [
+        "T012",
+        "T1797255096949"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "至少需要按照同一方向扫过三个按键。"
+    },
+    {
+      "id": "T008",
+      "name": "二连扫",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [
+        "T007"
+      ],
+      "near": [
+        "T017"
+      ],
+      "exclusive": [
+        "T017"
+      ],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T010",
+      "name": "折返扫",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "折り返し",
+      "parents": [
+        "T007"
+      ],
+      "near": [
+        "T004"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "通常需要搭配锁手，以强制要求使用同一只手完成折返扫键。"
+    },
+    {
+      "id": "T011",
+      "name": "双押扫键",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [
+        "T007"
+      ],
+      "near": [
+        "T015"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T012",
+      "name": "转圈",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "回転、Spinning",
+      "parents": [],
+      "near": [
+        "T007"
+      ],
+      "exclusive": [],
+      "related": [
+        "T1797255716681",
+        "T1797255818463"
+      ],
+      "note": "至少需要快速绕全部的八个按键扫过一圈的配置"
+    },
+    {
+      "id": "T015",
+      "name": "位移双押",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T011"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "至少包含一个小节的，位置不同的双押配置，音符类型不限"
+    },
+    {
+      "id": "T016",
+      "name": "散打",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "乱打、Scatter",
+      "parents": [],
+      "near": [
+        "T004",
+        "T005"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T017",
+      "name": "伪双押",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T008"
+      ],
+      "exclusive": [
+        "T008"
+      ],
+      "related": [],
+      "note": "时值非常接近，但是没有完全对齐tap或hold，可以直接按照双押处理，通常用于特定艺术表现。"
+    },
+    {
+      "id": "T019",
+      "name": "连续 HOLD",
+      "kind": "配置",
+      "group": "HOLD",
+      "alias": "连续长按",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T020",
+      "name": "交替 HOLD",
+      "kind": "配置",
+      "group": "HOLD",
+      "alias": "",
+      "parents": [
+        "T019"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "后一个hold的开头与前一个hold的结尾时值相同，或更早的一组连续hold，当数量大于等于3时，通常要求交替反叉双手进行处理。"
+    },
+    {
+      "id": "T022",
+      "name": "HOLD 锁手",
+      "kind": "配置",
+      "group": "HOLD",
+      "alias": "HOLD 夹键",
+      "parents": [],
+      "near": [
+        "T037"
+      ],
+      "exclusive": [],
+      "related": [
+        "T023"
+      ],
+      "note": "按住一个长hold的同时，另一只手处理多个其他音符或配置。"
+    },
+    {
+      "id": "T023",
+      "name": "HOLD 锁手星星",
+      "kind": "配置",
+      "group": "HOLD",
+      "alias": "星押复合",
+      "parents": [
+        "T022"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T022",
+        "T1797255502083"
+      ],
+      "note": "按住一个长hold的同时，另一只手处理单手可完成的星星配置"
+    },
+    {
+      "id": "T026",
+      "name": "FES 星星",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "FES 星、连接滑动、連結スライド",
+      "parents": [],
+      "near": [
+        "T032",
+        "T027"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "使用了festival语法连接了多个星星形状形成特定路径的配置，要求其本身不属于其他配置中的一部分。例如：raputa开头的星星"
+    },
+    {
+      "id": "T027",
+      "name": "同头多轨星",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "分岔星",
+      "parents": [],
+      "near": [
+        "T026",
+        "T029"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "从同一按键启动，但分裂为两条同时处理的双押星星"
+    },
+    {
+      "id": "T028",
+      "name": "长延时启动星",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "延迟星",
+      "parents": [],
+      "near": [
+        "T081"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "非常规配置，只不按照乐曲的bpm，故意延长启动时间的星星。保留，但要注明该配置因破坏玩法习惯，极少使用，需要谨慎处理。"
+    },
+    {
+      "id": "T029",
+      "name": "连续同起点星",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "发牌星星",
+      "parents": [],
+      "near": [
+        "T027"
+      ],
+      "exclusive": [],
+      "related": [
+        "T102"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T030",
+      "name": "单星星阵列",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "多个连续而独立的单条星星，且后一个星星的启动拍必须在前一个星星的启动之后。"
+    },
+    {
+      "id": "T031",
+      "name": "往复星",
+      "kind": "属性",
+      "group": "星星",
+      "alias": "往復スライド",
+      "parents": [],
+      "near": [
+        "T032"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T032",
+      "name": "一笔画",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "一筆書き、Chain Slide",
+      "parents": [],
+      "near": [
+        "T026",
+        "T031"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T034",
+      "name": "拍划",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "拍滑",
+      "parents": [],
+      "near": [
+        "T035"
+      ],
+      "exclusive": [],
+      "related": [
+        "T106",
+        "T101"
+      ],
+      "note": "具有显式启动拍的星星，不区分是单押还是双押，形成配置至少需要多组"
+    },
+    {
+      "id": "T035",
+      "name": "拍拍划",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [
+        "T034"
+      ],
+      "near": [
+        "T036",
+        "T034",
+        "T002"
+      ],
+      "exclusive": [],
+      "related": [
+        "T002"
+      ],
+      "note": "在拍滑过程中塞入更多同一位置按键的配置"
+    },
+    {
+      "id": "T036",
+      "name": "错位",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T037",
+        "T035",
+        "T039"
+      ],
+      "exclusive": [],
+      "related": [
+        "T101",
+        "T106"
+      ],
+      "note": "有头滑星等待内存在独立异位输入，排除同位补拍、同组双星本位和一笔画接续头。仅在启动时有单独异键的情况列为弱候选，默认排除。纯连续双押拍划不继承错位。"
+    },
+    {
+      "id": "T037",
+      "name": "SLIDE 夹键",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T022",
+        "T036"
+      ],
+      "exclusive": [],
+      "related": [
+        "T104"
+      ],
+      "note": "在长星星的处理过程中同时处理多个单点音符的配置"
+    },
+    {
+      "id": "T038",
+      "name": "异速双星",
+      "kind": "属性",
+      "group": "星星",
+      "alias": "快慢星",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "通常只用来描述星星，指的是同时（或前后脚）启动的星星，滑星速度存在显著区别的设计（参考lift off 紫谱或花一轮白谱）"
+    },
+    {
+      "id": "T039",
+      "name": "错时双星",
+      "kind": "属性",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T036"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "在不同时间启动，而在同一时间结束。或是在同一时间启动，而在不同时间结束。"
+    },
+    {
+      "id": "T040",
+      "name": "连续 TOUCH",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "触摸串",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T041",
+      "name": "TOUCH 散打",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "タッチ乱打",
+      "parents": [
+        "T040"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T042",
+      "name": "TOUCH 扫键",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "タッチ流し",
+      "parents": [
+        "T040"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T043",
+      "name": "TOUCH 转圈",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "タッチ回転",
+      "parents": [
+        "T040"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T044",
+      "name": "TOUCH 与外键交替",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T045",
+      "name": "TOUCH 与星星复合",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T046",
+      "name": "TOUCH HOLD 锁手",
+      "kind": "配置",
+      "group": "TOUCH",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "使用touch hold替代hold锁手的配置"
+    },
+    {
+      "id": "T047",
+      "name": "连续反拍",
+      "kind": "配置",
+      "group": "节奏",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T048",
+      "name": "连续附点八分",
+      "kind": "配置",
+      "group": "节奏",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T049"
+      ],
+      "exclusive": [],
+      "related": [
+        "T080"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T049",
+      "name": "短长交替",
+      "kind": "配置",
+      "group": "节奏",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T076",
+        "T048"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T051",
+      "name": "反手",
+      "kind": "属性",
+      "group": "手法",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T053",
+      "name": "换手",
+      "kind": "属性",
+      "group": "手法",
+      "alias": "持ち替え",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T056",
+      "name": "锁手",
+      "kind": "属性",
+      "group": "手法",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "固定一只手不能移动"
+    },
+    {
+      "id": "T057",
+      "name": "大位移",
+      "kind": "属性",
+      "group": "空间",
+      "alias": "大移動",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T061",
+      "name": "对称",
+      "kind": "属性",
+      "group": "空间",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T062",
+      "name": "镜像",
+      "kind": "属性",
+      "group": "空间",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T063",
+      "name": "顺时针",
+      "kind": "属性",
+      "group": "方向",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T064",
+      "name": "逆时针",
+      "kind": "属性",
+      "group": "方向",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T065",
+      "name": "同向",
+      "kind": "属性",
+      "group": "方向",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T066",
+      "name": "反向",
+      "kind": "属性",
+      "group": "方向",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T067",
+      "name": "折返",
+      "kind": "属性",
+      "group": "方向",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T068",
+      "name": "高速",
+      "kind": "属性",
+      "group": "速度",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T069",
+      "name": "低速",
+      "kind": "属性",
+      "group": "速度",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T070",
+      "name": "匀速",
+      "kind": "属性",
+      "group": "速度",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [
+        "T071"
+      ],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T071",
+      "name": "变速",
+      "kind": "属性",
+      "group": "速度",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [
+        "T070"
+      ],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T072",
+      "name": "加速",
+      "kind": "属性",
+      "group": "速度",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T073",
+      "name": "减速",
+      "kind": "属性",
+      "group": "速度",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T075",
+      "name": "定拍",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T076",
+      "name": "跳拍",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "ハネリズム",
+      "parents": [],
+      "near": [
+        "T049"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T077",
+      "name": "反拍",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T078",
+      "name": "切分",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T079",
+      "name": "三连音",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T080",
+      "name": "附点",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T048"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T081",
+      "name": "慢启动",
+      "kind": "属性",
+      "group": "滑星时间",
+      "alias": "长等待",
+      "parents": [],
+      "near": [
+        "T028"
+      ],
+      "exclusive": [],
+      "related": [
+        "T1797250765361"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T082",
+      "name": "异时启动",
+      "kind": "属性",
+      "group": "滑星时间",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T083",
+      "name": "同步启动",
+      "kind": "属性",
+      "group": "滑星时间",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T084",
+      "name": "滑行重叠",
+      "kind": "属性",
+      "group": "滑星时间",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T085",
+      "name": "穿心",
+      "kind": "属性",
+      "group": "轨迹",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T111"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T086",
+      "name": "往复",
+      "kind": "属性",
+      "group": "轨迹",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T087",
+      "name": "重合",
+      "kind": "属性",
+      "group": "轨迹",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T089",
+      "name": "分岔",
+      "kind": "属性",
+      "group": "轨迹",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T093",
+      "name": "含绝赞",
+      "kind": "属性",
+      "group": "输入构成",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T094",
+      "name": "含 EX",
+      "kind": "属性",
+      "group": "输入构成",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T095",
+      "name": "爆发",
+      "kind": "属性",
+      "group": "段落",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T096",
+      "name": "持续密集",
+      "kind": "属性",
+      "group": "段落",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T097",
+      "name": "绝赞集中",
+      "kind": "属性",
+      "group": "段落",
+      "alias": "绝赞段",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T098",
+      "name": "拆弹",
+      "kind": "属性",
+      "group": "阅读与处理",
+      "alias": "認識難",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T099",
+      "name": "易蹭",
+      "kind": "属性",
+      "group": "阅读与处理",
+      "alias": "巻き込み注意",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T100",
+      "name": "易留尾",
+      "kind": "属性",
+      "group": "阅读与处理",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "留尾是指星星的结尾判定区容易在高速运动时被略过未能触发，导致无法获得完美判定的情况。"
+    },
+    {
+      "id": "T101",
+      "name": "海底谭",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "海底潭、海底捞、ウミユリ配置",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T036",
+        "T034"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T102",
+      "name": "CYCLES",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "サイクル配置",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T029",
+        "T1797250550598"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T104",
+      "name": "死镰",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "デスサ配置，Death Scythe配置",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T037"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T106",
+      "name": "连续双押错位拍划",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "白Future配置，猫祭配置，连续双押拍划，连续双押拍滑",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T036",
+        "T034"
+      ],
+      "note": "一种典型的复合配置，被用于多个知名谱面，要求是在连续双押时，一只手正好击打下一组星星头，而另一只手正好进行拍划上一组延迟启动星星的操作。是海底潭的下位配置。"
+    },
+    {
+      "id": "T109",
+      "name": "如龙",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "アウトロー配置，Outlaw配置",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T111",
+      "name": "魔法阵",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "魔法陣",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T085"
+      ],
+      "note": ""
+    },
+    {
+      "id": "T1797247863200",
+      "name": "三角",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [
+        "T016"
+      ],
+      "near": [],
+      "exclusive": [
+        "T004"
+      ],
+      "related": [],
+      "note": "三角是特指左右左/右左右为规律组合而成的散打，具体键位排列不限，但至少需要连续出现两组"
+    },
+    {
+      "id": "T1797248147600",
+      "name": "长交互",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [
+        "T004"
+      ],
+      "near": [
+        "T005"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": "特指长度在一个小节以上，速度在8分及以上的交互，通常没有位移，但可以有零星飞手的按键来额外增加难度。"
+    },
+    {
+      "id": "T1797249545600",
+      "name": "不同步尾 HOLD",
+      "kind": "属性",
+      "group": "HOLD",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "同时开始，但不同时结束的双押hold，通常用于匹配不同时结束的长音符的尾音"
+    },
+    {
+      "id": "T1797249689878",
+      "name": "伪 HOLD",
+      "kind": "属性",
+      "group": "HOLD",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "使用特别短时值的hold替换tap的配置，通常用于区分特定音色和增强谱面表现力。可替换任何tap配置"
+    },
+    {
+      "id": "T1797250550598",
+      "name": "双押星星阵列",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T102"
+      ],
+      "note": "多组连续而独立的双押星星，且后一组星星的启动拍必须在前一组星星的启动之后。"
+    },
+    {
+      "id": "T1797250668399",
+      "name": "WIFI星星阵列",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "多组连续的WIFI星星组成的阵列（不常见），允许WIFI星星按一笔画配置组成相连路径"
+    },
+    {
+      "id": "T1797250765361",
+      "name": "慢错位",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "慢星星",
+      "parents": [
+        "T036"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T081"
+      ],
+      "note": "特指因乐曲bpm过低或故意按倍数缩放bpm，使得星星启动前需要处理超过1个细分音符的配置。"
+    },
+    {
+      "id": "T1797250936615",
+      "name": "秒划星星",
+      "kind": "属性",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "因bpm过高或故意倍速bpm，使得星星可以在星星头激发后立刻开始滑动"
+    },
+    {
+      "id": "T1797251150381",
+      "name": "文字押/图形押",
+      "kind": "属性",
+      "group": "轨迹",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "以星星轨迹绘制特定文字或意象"
+    },
+    {
+      "id": "T1797251308482",
+      "name": "332 节奏型",
+      "kind": "属性",
+      "group": "节拍",
+      "alias": "Tresillo",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T1797255065516",
+      "name": "单双押交替",
+      "kind": "配置",
+      "group": "节奏",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T1797255096949",
+      "name": "楼梯",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [],
+      "near": [
+        "T007"
+      ],
+      "exclusive": [],
+      "related": [],
+      "note": ""
+    },
+    {
+      "id": "T1797255159197",
+      "name": "大宇宙",
+      "kind": "配置",
+      "group": "外键",
+      "alias": "",
+      "parents": [
+        "T005"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "一种特定类型的位移交互配置，因为过于出名已经称为通用名称"
+    },
+    {
+      "id": "T1797255219706",
+      "name": "错位交互",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [
+        "T036"
+      ],
+      "near": [],
+      "exclusive": [],
+      "related": [],
+      "note": "在星星启动等待期间需要处理交互的配置，也可以视为将常规交互的一个音符（通常是段落尾的重音）替换为滑星的配置。"
+    },
+    {
+      "id": "T1797255502083",
+      "name": "换手启动星星",
+      "kind": "配置",
+      "group": "星星",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T023"
+      ],
+      "note": "一种特殊的错位，通过在击打星星头后处理hold/双押/切分音的要求，使得星星在滑动开始时，不得不使用另一只手来处理的配置。例如《Drops》紫谱广泛地使用了该配置。"
+    },
+    {
+      "id": "T1797255716681",
+      "name": "墓守圈",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T012"
+      ],
+      "note": "在躯樹の墓守master中出现的一个典型双押圈接单手多圈的配置"
+    },
+    {
+      "id": "T1797255818463",
+      "name": "白潘圈",
+      "kind": "名誉",
+      "group": "典型模式",
+      "alias": "",
+      "parents": [],
+      "near": [],
+      "exclusive": [],
+      "related": [
+        "T012"
+      ],
+      "note": "一种在PANDORA PARADOXXX remaster中首次出现，在一只手进行转圈的同时，另一只手需要处理散点和叠键的配置，并且双手可能进行轮换。"
+    }
+  ],
+  "mergeLookup": [
+    {
+      "oldId": "T009",
+      "oldName": "连续二连扫",
+      "lookup": "T008",
+      "from": "note",
+      "note": "因为要形成配置，二连扫至少需要一定重复，建议直接合并到二连扫"
+    },
+    {
+      "oldId": "T014",
+      "oldName": "连续双押",
+      "lookup": "T015",
+      "from": "target",
+      "note": ""
+    },
+    {
+      "oldId": "T021",
+      "oldName": "连续双 HOLD",
+      "lookup": "T019",
+      "from": "note",
+      "note": "合并到”连续HOLD“"
+    },
+    {
+      "oldId": "T033",
+      "oldName": "往复一笔画",
+      "lookup": "T032",
+      "from": "note",
+      "note": "合并到一笔画，往复星改为属性"
+    }
+  ]
+}

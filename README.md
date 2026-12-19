@@ -1,0 +1,169 @@
+# <img src="web/logo.svg" width="42" align="absmiddle" alt=""> AstraNotes
+
+**AstraNotes 是一款本地运行的 maimai 谱面编辑器。** 导入音乐或已有的 Simai 谱面，选中几小节试听、改谱，用 MiaCode 看回放。也可以让模型起稿，自己逐段审阅。
+
+[安装](#安装) · [自动写谱](#自动写谱) · [常用操作](#常用操作) · [分轨与歌词](#分轨与歌词) · [开发与测试](#开发与测试)
+
+![AstraNotes 工程首页](docs/welcome.png)
+
+## 安装
+
+以 **Windows x64 和 Python 3.11** 为例。在 PowerShell 中操作，先将 [FFmpeg 和 FFprobe](https://ffmpeg.org/download.html) 加入 `PATH`。FFmpeg 需要支持 `libmp3lame` 和 `libx264`。
+
+```powershell
+git clone https://github.com/Nick-bit233/AstraNotes.git
+cd AstraNotes
+py -3.11 -m venv .venv
+$py = ".\.venv\Scripts\python.exe"
+& $py -m pip install -r requirements.txt
+& $py app.py --open
+```
+
+之后可以双击 `Start-AstraNotes.cmd`。默认地址为 [127.0.0.1:8765](http://127.0.0.1:8765/)，端口占用时加 `--port 8766`。下文沿用上面的 `$py`，重新打开终端时请在仓库根目录重新赋值。
+
+<details>
+<summary>第一次打开</summary>
+
+- **新建谱面** 选择 3 秒到 10 分钟的音频。可选配与曲首对齐的 BGA，总计最多 1 GiB。
+- **导入 Simai** 同时提供音乐和 UTF-8 的 `maidata.txt`，或粘贴正文。一次导入一个难度，默认优先 Master。纯正文需自行校准首拍偏移。
+- **打开工程** 继续本机保存的谱面、对话和任务。
+
+</details>
+
+### 按功能准备依赖
+
+仓库只包含源码、构建脚本、界面资源和小型配置表。编辑器、模型、运行库、曲库、音视频和本地工程要在本机准备。
+
+| 需要的功能 | 还要准备 |
+| --- | --- |
+| 导入、试听、编辑与保存草稿 | 上面的基础环境即可 |
+| 面板检查与 ZIP 导出 | MiaCode MuriDump |
+| 取帧、片段回放与自动创作 | MiaCode 2.0.1，自动创作还需要 MuriDump 和支持图像的模型 |
+| 参考编排与手顺复核 | 本地片段索引、MaiPlay 和启用的手部工具 |
+| 分轨试听、细分乐器、歌词候选 | 按需安装下方的音频模型 |
+
+**MiaCode 与 MuriDump**　从 [MiaCode 2.0.1](https://github.com/Team-MiaCode/MiaCode/releases/tag/2.0.1) 下载 Windows x64 包，完整解压并保留应用目录结构。设置实际路径后，在同一个 PowerShell 会话中启动工作台。
+
+```powershell
+$env:NDUA_MIACODE = "D:\MusicTools\MiaCode_2.0.1_win_x64\app\MiaCode.exe"
+Test-Path $env:NDUA_MIACODE
+```
+
+检查器单独构建。安装 Visual Studio 2022 C++ Build Tools（含 MSVC x64 和 Windows SDK）及 7-Zip。下面的命令下载所需 MiaCode 源文件和 Qt 开发包，编译到 `.local/muri/` 并检查三押检测与轨迹数据。
+
+```powershell
+& $py -m tools.prepare_components --source --qt --build --check
+```
+
+已有 Qt 6.10 MSVC x64 开发包可设置 `NDUA_QT` 并省略 `--qt`。已有同版本检查器可直接设置 `NDUA_MIACODE_MURI` 指向 `miacode_muri_dump.exe`，`NDUA_SLIDES` 指向 `assets/reference/slide_data.json`。详见[构建与工具说明](docs/performance-tools.md)。
+
+**MaiPlay**　安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，运行以下命令。脚本按需下载 [MaiPlay v0.2.2](https://github.com/Rvosy/MaiPlay/tree/v0.2.2) 源码并在本机构建适配程序，无需启动桌面播放器。
+
+```powershell
+& $py -m tools.prepare_maiplay
+& $py -B -m unittest tests.test_maiplay -v
+```
+
+[查看双手模拟界面](docs/hand-review.png)
+
+未安装时，手动模拟可使用指定起手估算。自动任务会标明缺失的求解结果。建议对快速换位、交叉和长按交接进行真人试打。
+
+## 自动写谱
+
+### 1. 建立参考索引
+
+要使用[整段编排与手顺复核](docs/v10.md)，请先编译检查器，再从仓库根目录执行以下命令。即使选在线参考，也需要本地索引。关闭配置参考时，工作台使用乐句编排。
+
+```powershell
+& $py -m tools.knowledge_catalog --refresh
+& $py -m tools.segment_library build --full --online --workers 4
+& $py -m tools.segment_library info
+```
+
+首次构建会访问 [DXRating](https://dxrating.net/) 和 [mai-notes](https://mai-notes.com/)，逐张解析，可能耗时较长。遇到限流时请等待服务允许后再继续，已缓存的结果可复用。只使用已准备好的本地转录时，去掉 `--online`。数据来源、可选转录包、批量加速器见[片段库说明](docs/segment-library.md)。Data from DXRating (dxrating.net).
+
+### 2. 连接模型
+
+打开工程，在「模型接入」中选择已登录的 Codex、兼容 Chat Completions 的接口或环境变量。自动复核需要图像输入。支持音频的模型还可复听原曲、分轨和判定音混音。
+
+| 连接方式 | 配置 |
+| --- | --- |
+| Codex | 在本机完成登录，确保工作台能找到 `codex` 可执行文件 |
+| 自定义接口 | 在页面填写服务地址、模型名和密钥。密钥保存在进程内存中，重启后需重新输入 |
+| 环境变量 | `OPENAI_BASE_URL`、`OPENAI_MODEL`、`OPENAI_API_KEY`。独立配置用 `NDUA_BASE_URL`、`NDUA_MODEL`、`NDUA_API_KEY` |
+
+设置 `NDUA_BASE_URL` 后只读取对应的 `NDUA_API_KEY`。保留 `NDUA_*` 环境变量、`ndua` 包名和原工程格式，方便已有用户继续使用原配置。更改环境变量后请在该终端运行 `& $py app.py --open`。
+
+### 3. 审阅草稿
+
+在「创作完整草稿」中选择监督方式和参考来源。选用「本地索引」或「本地索引及在线转录」会启用 [V10 harness](docs/v10.md)。已有内容的工程会要求创建副本。逐阶段审核时可以在规划、段落自审和整曲复核后提出意见，或暂停后直接修改正文。
+
+> 使用模型会把任务、谱面、所选参考及获准的音视频或特征发送给所选服务，可能持续消耗额度。关闭网页后后台任务仍会运行。请只处理有权使用和发送的素材。
+
+## 常用操作
+
+![AstraNotes 工作台，左侧切换工程，中间复核选区，右侧查看谱面和波形](docs/studio.png)
+
+拖动波形选择小节，双击清除。点击拍位可以按小节、拍或 Combo 定位。小节和 Combo 包含两端，拍位范围不含结束拍。
+
+| 在「本地工具」输入 | 用途 |
+| --- | --- |
+| `/frame B2:1` | 查看第 2 小节第 1 拍 |
+| `/clip B2:1 8` | 从该拍渲染 8 拍 |
+| `/hands C1 C32` | 查看前 32 个 Combo 的手序 |
+| `/stem drums B2:1 B4:1` | 试听第 2 至 3 小节的鼓轨 |
+| `/review` | 检查当前谱面 |
+
+例如，选中第 2 至 5 小节并切换到模型，输入「保留鼓点，把第 4 小节的连续双押改成交替单点，最后一拍留给右手接滑星」。先看候选稿，再应用、另存或放弃。
+
+导出前会进行检查，ZIP 包含 `maidata.txt`、`track.mp3` 和已有的 `bg.jpg`、`pv.mp4`。
+
+## 分轨与歌词
+
+<details>
+<summary>HDemucs 四轨与可选六轨</summary>
+
+建议使用独立的 Python 3.11 环境。下例使用 CPU 版 PyTorch。
+
+```powershell
+py -3.11 -m venv .venv-stems
+$env:NDUA_STEM_PYTHON = (Resolve-Path .\.venv-stems\Scripts\python.exe).Path
+& $env:NDUA_STEM_PYTHON -m pip install "numpy<2"
+& $env:NDUA_STEM_PYTHON -m pip install torch==2.3.0 torchaudio==2.3.0 --index-url https://download.pytorch.org/whl/cpu
+& $py -m tools.prepare_components --weights
+```
+
+约 335 MB 的权重保存在 `.local/hdemucs_high_trained.pt`，可用 `NDUA_DEMUCS_WEIGHTS` 改路径。需要进一步分离吉他和钢琴时，参照[六轨依赖和权重](docs/v9-listening.md)配置 HTDemucs。
+
+</details>
+
+<details>
+<summary>本地歌词识别</summary>
+
+```powershell
+& $py -m pip install --target .local/lyrics-site "faster-whisper==1.2.1"
+& $py -m pip install --target .local/lyrics-ct2 --no-deps "ctranslate2==4.6.0"
+```
+
+从 [faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small/tree/main) 获取 `model.bin`、`config.json`、`tokenizer.json` 和 `vocabulary.txt`，直接放在 `.local/lyrics-small/`。也可用 `NDUA_LYRICS_MODEL` 指向模型目录。识别进程离线运行，启用后会向创作模型提供识别文字和词时刻。
+
+</details>
+
+## 开发与测试
+
+- [任务调度](ndua/conductor.py) · [视听采音](docs/v9-listening.md) · [编排与校验](docs/v9.md) · [手顺复核](docs/v10.md)
+- [Web 工作台](web/studio.html) · [Simai 解析与导出](ndua/chart.py) · [工具构建](tools/prepare_components.py)
+
+`data/` 包含源素材、工程记忆、谱面版本和模型请求记录。`exports/` 保存导出物，`.local/` 保存第三方组件、权重和缓存。三者均不参与版本控制。备份工程时请自行保留这些本地数据。
+
+```powershell
+& $py -B -m unittest tests.test_v10 -v
+& $py -B -m unittest discover -s tests
+& $py -m pip install playwright
+& $py -m playwright install chromium
+& $py -B -m tests.projects_smoke
+& $py -B -m tests.studio_smoke
+& $py -B -m tests.practice_smoke
+```
+
+完整测试需要本机工具，部分用例依赖片段库。浏览器测试使用临时工程、合成音频和测试模型，不需要付费模型密钥。

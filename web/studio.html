@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171526">
+<title>AstraNotes · 制谱工作台</title><link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/direct.css"><link rel="stylesheet" href="/knowledge.css"><script type="module" src="/studio.js"></script>
+</head>
+<body class="landing">
+<section id="home" aria-label="工程首页">
+  <div class="homeWrap">
+    <div class="homeContent">
+      <div class="homeActions">
+        <h1 class="homeBrand"><img src="/logo.svg" alt=""><b>Astra<span>Notes</span></b></h1>
+        <button id="import"><i data-icon="plus"></i>新建谱面<i data-icon="arrow"></i></button>
+        <button id="fromChart"><i data-icon="code"></i>导入 Simai<i data-icon="arrow"></i></button>
+        <button id="openProject" disabled><i data-icon="books"></i>打开工程<i data-icon="arrow"></i></button>
+      </div>
+      <div class="homeArt" aria-hidden="true">
+        <svg viewBox="0 0 480 440" fill="none">
+          <defs>
+            <path id="staff" d="M4 252C158 404 373 69 481 173"/>
+            <g id="note" stroke="none" fill="currentColor">
+              <ellipse rx="11" ry="8" transform="rotate(-20)"/>
+              <path d="M6 0v-33q0-5 5-2c2 6 20 6 13 23-1-8-8-7-13-11V0z"/>
+            </g>
+            <path id="shine" d="M0-12Q2-2 10 0Q2 2 0 12Q-2 2-10 0Q-2-2 0-12Z" fill="currentColor" stroke="none"/>
+          </defs>
+          <g stroke="#cab7ff" stroke-width="1.5" opacity=".28">
+            <use href="#staff" y="-32"/><use href="#staff" y="-16"/>
+            <use href="#staff"/><use href="#staff" y="16"/><use href="#staff" y="32"/>
+          </g>
+          <use href="#note" transform="translate(42 275) rotate(-12) scale(1.3)" color="#f6a6cd"/>
+          <use href="#note" transform="translate(425 135) rotate(13) scale(1.4)" color="#99f2db"/>
+          <use href="#note" transform="translate(384 351) rotate(22) scale(.9)" color="#c4acff"/>
+          <use href="#shine" x="95" y="45" color="#acfae6"/>
+          <use href="#shine" x="414" y="280" color="#ffc5df"/>
+          <use href="#shine" x="154" y="398" color="#ccafff"/>
+        </svg>
+        <img src="/astra.webp" alt="">
+      </div>
+    </div>
+  </div>
+</section>
+<aside>
+  <div class="logo"><img src="/logo.svg" alt=""><b>Astra<span>Notes</span></b></div>
+  <button id="homeLink" class="new"><i data-icon="books"></i>工程首页</button>
+  <button id="models" class="modelCard" title="选择 API 或本地 Codex"><i data-icon="cpu"></i><span><b>模型接入</b><small id="connectLabel">API / 本地 Codex</small></span><i data-icon="arrow"></i></button>
+  <div class="nav">
+    <button id="create"><i data-icon="spark"></i>创作完整草稿</button>
+    <button id="knowledge" disabled><i data-icon="books"></i>配置资料库</button>
+    <button id="library"><i data-icon="books"></i>谱面参考</button>
+    <button id="settings"><i data-icon="tools"></i>记忆与工具</button>
+  </div>
+  <h4>我的工程 <small id="number"></small></h4>
+  <div id="projects"></div>
+  <footer>
+
+    <button id="guide"><i data-icon="help"></i>快捷指令 <kbd>?</kbd></button>
+  </footer>
+</aside>
+<main>
+  <header><div class="headline"><h1 id="title">AstraNotes</h1><span id="version"></span></div>
+    <button id="edit" class="secondary"><i data-icon="edit"></i>Simai 编辑器</button>
+    <button id="export" class="primary"><i data-icon="out"></i>导出</button>
+  </header>
+  <section id="mission" hidden></section>
+  <section id="feed" aria-label="工程对话" aria-live="polite"></section>
+  <section id="compose">
+    <div class="quick">
+      <button data-action="frame"><i data-icon="frame"></i>取当前帧</button>
+      <button data-action="clip"><i data-icon="movie"></i>渲染片段</button>
+      <button id="sources"><i data-icon="disc"></i>分轨试听</button>
+      <button id="motion"><i data-icon="sliders"></i>双手模拟</button>
+      <button data-action="review"><i data-icon="check"></i>审查</button>
+      <button data-action="rewrite"><i data-icon="spark"></i>对话改谱</button>
+    </div>
+    <div class="composer">
+      <div id="attachments"></div>
+      <textarea id="message" rows="3" maxlength="2200" placeholder="输入指令或描述想改的地方…"></textarea>
+      <div class="row">
+        <button id="pin" title="引用当前播放位置"><i data-icon="pin"></i><span id="pinTime">00:00</span></button>
+        <button id="paste" title="粘贴一段 Simai 预览"><i data-icon="code"></i>Simai</button>
+        <button id="scope" title="选择小节、拍位或 Combo"><i data-icon="sliders"></i><span id="scopeName">全曲</span></button>
+        <div class="fill"></div>
+        <select id="engine" aria-label="对话引擎"><option value="local">本地工具</option><option value="llm">模型</option><option value="setup">选择接入方式…</option></select>
+        <button id="send" class="primary" title="发送  Enter"><i data-icon="send"></i></button>
+      </div>
+    </div>
+    <div class="footnote" id="notice"></div>
+  </section>
+</main>
+<section id="right">
+  <header><i data-icon="disc"></i><h2>谱面预览</h2><div class="fill"></div><span id="status">MiaCode</span></header>
+  <div id="detail">
+    <div class="row modes">
+      <button id="renderMode" class="on">谱面</button>
+      <button id="bgMode">原始素材</button>
+      <button id="codeMode">谱面文本</button>
+      <div class="fill"></div>
+      <button id="prewarm" title="渲染当前完整谱面">预渲染</button><button id="full" title="全屏预览"><i data-icon="expand"></i></button>
+    </div>
+    <div id="stage">
+      <video id="video" playsinline preload="auto"></video>
+      <img id="still" alt="MiaCode 渲染帧" hidden>
+      <div id="empty" hidden><i data-icon="disc"></i><p id="emptyMessage"></p><button class="primary" id="makePreview">渲染当前位置</button></div>
+      <pre id="source" hidden></pre>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+    <div class="row label"><span id="sourceName"></span><button id="restore" hidden>回到当前谱</button><div class="fill"></div><button id="bar" title="定位谱面或选择范围"></button></div>
+    <div class="track" id="track" title="点击跳转，拖拽选取小节"><canvas id="wave" title="点击定位，拖动选择小节，双击清除"></canvas></div>
+    <div class="row transport">
+      <span class="time"><b id="clock">00:00.000</b> / <span id="duration"></span></span>
+      <div class="fill"></div>
+      <button id="prev" title="上一帧"><i data-icon="prev"></i></button>
+      <button id="play" title="播放或暂停  Space"><i data-icon="play"></i></button>
+      <button id="next" title="下一帧"><i data-icon="next"></i></button>
+      <div class="fill"></div>
+      <select id="speed" aria-label="播放倍速"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1.0×</option></select>
+    </div>
+    <div id="stats"></div>
+  </div>
+</section>
+<dialog id="modal"><form id="form"><header><h2 id="heading"></h2><div class="fill"></div><button type="button" id="close" title="关闭"><i data-icon="close"></i></button></header><div id="content"></div><p id="error" role="alert"></p><div id="buttons" class="row"></div></form></dialog>
+<div id="toast" hidden role="status"></div>
+</body></html>
