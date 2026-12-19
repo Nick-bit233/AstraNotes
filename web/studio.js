@@ -163,6 +163,20 @@ async function load(){
   chips();configure();greet();desk.events.forEach(display)
   if(s.simai)resetRender();else original()
   redraw()
+  $('onsets').onclick=()=>{
+    stop();rememberModel()
+    const t=range?grid.resolve(range.refs[0]):position
+    const url='/onsets.html?id='+pid+'&at='+t
+    const w=window.open(url,'_blank')
+    if(w)w.opener=null
+    else toast('请允许打开采音工作台标签页')
+  }
+  window.addEventListener('focus',async()=>{
+    try{
+      const info=await api('/api/desk/'+pid+'/onsets')
+      desk.hasOnsets=info.revision>0
+    }catch{}
+  })
   mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toast,stamp})
   practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,stamp,m,
     windowForTool:()=>range?range.refs:[stamp(position),stamp(Math.min(m.duration,grid.seconds(grid.beat(position)+16)))],

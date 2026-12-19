@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/logo.svg"><title>AstraNotes · 采音工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#162f32;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;--teal:#006e64;--dark:#113438;--mut:#657877;--line:#dce4df;--gold:#a04713}
+main{max-width:1380px;margin:auto;padding:22px clamp(12px,3.2vw,46px)}
+button,select,input,textarea,.file{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:7px;padding:7px 11px;min-height:34px}
+button,.file,select{cursor:pointer;white-space:nowrap}button:hover:not(:disabled),.file:hover{border-color:#669690;background:#e7f3ef;color:#064d48}button:disabled{opacity:.44;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #f2b361;outline-offset:1px}
+header,.row,.spread,.tabs{display:flex;align-items:center;flex-wrap:wrap;gap:7px}header,.spread{justify-content:space-between}
+h1{display:flex;align-items:center;font-size:20px;margin:0;font-weight:700;gap:10px}h1 svg{width:34px}h1 b{letter-spacing:.04em;font-size:21px}h1 span{font-size:17px;color:#476260;border-left:1px solid #c4d0ca;padding-left:12px}
+#songs{gap:4px;margin:17px 0 13px}#songs button{font-weight:600;border-color:transparent;background:none;padding:7px 15px;border-radius:20px}
+#songs button.on,button.primary,.tabs button.on{background:var(--teal);color:white;border-color:var(--teal)}
+small,.sub{font-size:12.5px;color:var(--mut)}.mono,#clock,#time,#cnt{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+a{color:var(--teal)}.mini{font-size:12.5px;padding:5px 9px;min-height:29px}
+.player{background:var(--dark);border-radius:14px;padding:17px 20px;color:#f6fff8}
+.player button,.player select{color:#eaf6ee;background:#1b4446;border-color:#446466}.player .on,.player button.on,.player #play{color:#143431;background:#cdf4ba;border-color:#cdf4ba;font-weight:650}
+.player small{color:#a6c6c2}.player .spread{gap:13px}.player #play{min-width:87px}
+.player input[type=range]{accent-color:#b4ebac;min-height:18px;padding:0;width:76px}
+#clock{font-size:16px;color:#deffca}#map{height:54px;width:100%;display:block;cursor:pointer;margin:11px 0 8px;touch-action:none}
+#mode{padding:3px;background:#e2eae5;border-radius:9px;gap:2px}
+#mode button{font-weight:600;border:none;background:transparent;padding:5px 11px;font-size:13px}
+#mode .on{background:white;color:var(--teal);box-shadow:0 1px 3px #001e1b22}
+#mode .on:first-child{background:var(--teal);color:white}
+.toolbar{margin:15px 0 11px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 306px;gap:14px;align-items:start}
+article,aside{background:white;border:1px solid var(--line);border-radius:12px;min-width:0;padding:15px}
+#jump{width:65px;font-weight:650;text-align:center}#barTitle{font-weight:700;font-size:16px}
+#lanes{margin:13px -5px 10px}
+.lane{border:1px solid transparent;border-top-color:#e1e8e3;display:grid;grid-template-columns:123px minmax(0,1fr) 32px;align-items:center;padding:4px 2px;gap:6px}
+.lane.active{background:#f2f8f5;border-color:#c4dfd3;border-radius:8px;box-shadow:inset 3px 0 #09877b}.lane.edited{box-shadow:inset 3px 0 #dd7b3b}
+.lane button{padding:3px 4px 3px 9px;min-height:50px;background:transparent;border-color:transparent;text-align:left;white-space:normal;line-height:1.35}
+.lane b{font:700 16px Consolas,monospace}.lane em{font:600 11px "Segoe UI","Microsoft YaHei";color:#a84f16;margin-left:6px}
+.lane span{display:block;font-size:12px;overflow-wrap:anywhere;line-height:1.45;margin-top:3px}
+.lane canvas{width:100%;height:83px;display:block;touch-action:none;cursor:crosshair;min-width:0}
+.lane .total{text-align:center;color:#476563;font:14px Consolas,monospace}
+.key{font-size:12px;color:#67807d;display:flex;flex-wrap:wrap;gap:13px;align-items:center}
+.key i{display:inline-block;width:10px;height:10px;background:var(--teal);border-radius:3px;vertical-align:middle;margin-right:4px}
+aside h2{font-size:16px;margin:0 0 8px}aside p{margin:6px 0;overflow-wrap:anywhere}aside label{font-size:12px;color:var(--mut);display:block;margin:8px 0 4px}
+aside input,aside textarea,aside select{width:100%;padding:6px 8px}aside textarea{resize:vertical;min-height:56px}
+hr{border:0;border-bottom:1px solid var(--line);margin:13px 0}
+#pointBox{background:#f2f6f4;border-radius:8px;padding:10px;margin:9px 0 10px}#pointBox button{flex:1;padding:5px 7px;min-height:29px}
+#time{font-size:14px;font-weight:600;color:var(--teal);margin-bottom:8px}#del{color:#ad3828}#pointTimes{font-size:13px;line-height:1.7;margin-top:6px;word-break:break-word}
+#tip{margin-top:8px;min-height:22px;font-size:13px;color:#426967}#status{color:var(--teal);font-size:12px}
+#reason{font-size:12.5px;color:var(--mut)}#reason:not(:empty){padding:6px 9px;background:#f4f7f5;border-left:3px solid #a7c8bd}
+#msg{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#173d40;color:white;border-radius:10px;padding:10px 24px;font-weight:500;z-index:10;max-width:88vw}
+#mininav{display:flex;gap:5px;flex-wrap:wrap;max-height:175px;overflow:auto;margin-top:7px}
+details{margin-top:11px}summary{cursor:pointer;font-weight:600}#guide{padding:9px 4px;font-size:13px;color:#536b69}#guide p{margin:5px 0}
+#op{color:#9b4a18;font-weight:600}#level{color:#d4f0e5}
+@media(max-width:910px){.layout{grid-template-columns:1fr}article,aside{padding:12px}main{padding:13px}.player{padding:14px}.player .spread{gap:8px}}
+@media(max-width:600px){body{font-size:13px}main{padding:10px}header{gap:10px}button,.file,select{padding:6px 8px;font-size:12px}.row,.tabs{gap:5px}
+#songs button{font-size:12px;padding:5px 8px}#songs{margin:11px 0 8px}.lane{grid-template-columns:73px minmax(0,1fr) 20px;gap:2px}.lane button{padding:3px 2px 3px 6px}.lane span{font-size:10.5px}.lane em{font-size:10px}.lane canvas{height:75px}
+#clock{font-size:13px}#map{height:40px}#mode button{font-size:12px;padding:4px 8px}.player #play{min-width:63px}.toolbar{gap:9px}#status{display:block;width:100%}.spread{gap:8px}#grid{max-width:95px}#jump{width:55px}h1 span{font-size:15px}}
+#title{font-size:18px}#songs{margin:12px 0}#warning,#suggestion{background:#fff1de;padding:10px;border-radius:9px;color:#914a16}#warning{margin:10px 0}
+#assistant h2{margin:0}#provider{overflow-wrap:anywhere}.bounds{margin-top:9px}.bounds input{flex:1;min-width:46px}#withAudio{min-height:initial;width:auto;vertical-align:middle}
+#cost{display:block;margin-top:8px}#suggestion{margin-top:10px}#lanes .lane canvas{height:119px}
+#mode button.on{background:var(--teal);color:white}#status.error{color:#a43823}#source button.on{background:#ccf6cf;color:#0c3528}#source{max-width:100%}
+#pointTimes{font-family:Consolas,monospace}#time{line-height:1.5}#workspace[hidden]{display:none}textarea:focus{outline:2px solid #559f8b}
+@media(max-width:600px){#lanes .lane canvas{height:94px}#mode button{font-size:12px;padding:4px 7px}}
+
+:root{color-scheme:dark}
+[hidden]{display:none!important}
+body{background:#13121e;color:#f6f4ff;--teal:#c7afff;--line:#393750;--mut:#b2afc9;--gold:#ffbf7a;--dark:#1a1928}
+button,select,textarea,input,.file,article,aside{background:#1d1c2d}
+button,select,textarea,input,.file{border-color:#46435f}
+button:hover:not(:disabled),.file:hover{background:#322c48;color:#fff;border-color:#9585bf}
+header{padding-bottom:12px;border-bottom:1px solid var(--line)}
+h1 span{border-color:#524e64;color:#cfcae8}#title{color:#f6f4ff}
+.player{border:1px solid #403c58;background:linear-gradient(105deg,#242039,#1c1d32)}
+.player button,.player select{background:#242339;color:#f6f4ff;border-color:#534e70}
+.player small{color:#c0bcd9}
+#mode{background:#211f33}
+#mode button.on,#mode .on:first-child,.player #play,button.primary,.tabs button.on{background:#c7afff;color:#211831}
+.player .on,.player button.on,#source button.on{background:#73e4cf;color:#112c30}
+.player input[type=range]{accent-color:#78dac9}
+#clock,#level,#time,.lane .total,#status{color:#85e6d4}
+.lane{border-top-color:#36334a}
+.lane.active{background:#2b2642;border-color:#5f527a;box-shadow:inset 3px 0 #b69ae8}
+.lane.edited{box-shadow:inset 3px 0 #f0a45f}
+.lane em,#op,#del,#status.error{color:#ffb780}
+#tip,#reason,.key,#guide{color:#bebbd4}
+#reason:not(:empty),#pointBox{background:#27253c;border-color:#696086}
+#warning,#suggestion{color:#ffe0b9;background:#443024}
+#msg{background:#e3dcfa;color:#221d35}
+#assistant h2{font-size:15px}#ask{display:block}
+#assistant label{display:flex;align-items:center;gap:5px}
+#mininav{max-height:110px}
+.key i{background:#77e6d3}#lanes .lane canvas{border-radius:4px}
+@media(max-width:600px){#songs{align-items:flex-start}#title{font-size:16px}.lane button{min-width:0}#status{font-size:12px}#source{width:100%}}
+</style>
+<main>
+<header><h1><img src="/logo.svg" width="36" alt=""><b>AstraNotes</b><span>采音工作台</span></h1>
+<div class="row"><span id="status" role="status">正在读取工程…</span><button class="primary" id="store">保存到工程</button><button id="reload">重新载入</button><label class="file">导入标注<input type="file" hidden id="open" accept=".json"></label><button id="save">导出标注 ↓</button><button id="wav">试听 WAV ↓</button></div></header>
+<div class="spread" id="songs"><div><strong id="title"></strong>　<small id="gridLabel"></small></div><a id="studio">返回制谱工程 ↗</a></div>
+<p id="warning" role="alert" hidden></p><div id="workspace" hidden>
+<section class="player">
+<div class="spread"><div class="row"><button id="play">▶ 播放</button><button id="one">听本小节</button><button id="four">听四小节</button><button id="loop" aria-pressed="false">循环</button>
+<select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value=".9">0.9×</option><option value="1" selected>1×</option></select></div>
+<div class="row"><span id="level"></span><span id="clock"></span></div></div>
+<canvas id="map" aria-label="全曲点位概览，点击定位小节"></canvas>
+<div class="spread"><div class="row" id="source"></div>
+<div class="row"><small>提示音</small><input id="gain" type="range" min="0" max="140" value="84" aria-label="提示音量"><small id="ready">准备音频</small></div>
+</div></section>
+<div class="spread toolbar"><div class="tabs" id="mode"></div><div class="row"><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="reset">还原本小节</button><button id="csv">逐点 CSV ↓</button></div></div>
+<div class="layout"><article>
+<div class="spread"><div class="row"><button id="back" title="上一小节">‹</button><label>第 <input type="number" min="1" id="jump" aria-label="小节号"> 小节</label><button id="next" title="下一小节">›</button><button id="empty">下个空小节</button></div>
+<div class="row"><button id="tap" title="播放中按 T 记录当前时刻">打点 T</button><label>吸附 <select id="grid"><option value="4">4 分</option><option value="8">8 分</option><option value="12">8 分三连</option><option selected value="16">16 分</option><option value="24">16 分三连</option><option value="32">32 分</option><option value="48">32 分三连</option><option value="64">64 分</option><option value="0">自由</option></select></label></div>
+</div>
+<div id="lanes"></div>
+<div class="spread"><div class="row"><button id="prev4">‹ 前四小节</button><button id="next4">后四小节 ›</button></div>
+<div class="key"><span><i></i>初始点</span><span><i style="background:#d17127"></i>已改动</span><span><i style="background:#d2b3a2"></i>原位置</span></div></div>
+<div id="tip"></div><div id="pointTimes"></div>
+</article>
+<aside>
+<section id="assistant"><div class="spread"><h2>请模型调整采音</h2><small id="provider"></small></div>
+<div class="row bounds"><input type="number" min="1" id="lo" aria-label="模型选区起始小节"><span>至</span><input type="number" id="hi" min="1" aria-label="模型选区结束小节"><button class="mini" id="usePage">本页</button><button class="mini" id="all">全曲</button></div>
+<label for="ask">调整要求</label><textarea id="ask" rows="2" maxlength="2000" placeholder="例如，跟随主唱补齐切分，保留跨小节的长音"></textarea>
+<div class="spread"><label><input type="checkbox" id="withAudio" checked> 附选中声轨音频</label><button id="suggest" class="primary">生成建议</button></div>
+<small id="cost"></small><div id="suggestion" hidden><p id="summary"></p><div class="row"><button id="accept" class="primary">采纳建议</button><button id="discard">放弃</button></div></div></section>
+<hr><div class="spread"><b id="barTitle"></b><span id="op"></span></div>
+<div id="pointBox"><div id="time"></div>
+<div class="row"><button id="minus">−10 ms</button><button id="plus">+10 ms</button><button id="del">删除</button></div>
+<div class="row" style="margin-top:6px"><button id="tail">标记长音</button><button id="clearTail">清除尾点</button></div>
+</div>
+<div class="spread"><b>采音声部</b><small id="kind"></small></div>
+<div class="row" style="margin:6px 0"><select id="stem" aria-label="本小节物理轨道"></select><input id="name" maxlength="50" aria-label="本小节音色" placeholder="具体音色"></div>
+<p id="reason"></p><label for="note">本小节备注</label>
+<textarea id="note" rows="2" placeholder="记录漏音、切分或换轨的原因…"></textarea>
+<hr><div class="spread"><b id="edits">修改记录</b><button class="mini" id="nextEdit">下一处 ›</button></div><div id="mininav"></div>
+<details><summary>查看空小节与接奏</summary><div id="holes" class="row" style="margin-top:8px"></div></details>
+</aside>
+</div>
+<details id="guide"><summary>操作说明与保存位置</summary>
+<p>在「工程参考」里点击波形加点，拖动移动，右键或选中后按 Delete 删除。按住 Alt 可临时关闭吸附。要跨小节移动，可拖到另一行。先选音头再点「标记长音」，在任意后续位置单击设尾点。尾点不额外发声。</p>
+<p>点击小节编号定位和试听。空格播放或暂停，左右键切换小节。播放时按 T 在当前吸附网格打点，选自由可记录实际时间。Ctrl / ⌘ + Z 撤销，Ctrl / ⌘ + Shift + Z 重做。调整音色后选择「按标注」听该小节的物理分轨，分轨可能包含其他乐器。</p>
+<p>修改自动保存在本机的当前工程。初始点只读，撤销与重做保留到页面关闭。模型仅返回候选，点「采纳建议」后才保存。未保存改动可导出备份。变更参考不会自动改写已有谱面。已开写任务沿用当时快照，返修时可以选用新参考。</p>
+<p>模型按选区分批复听，每次最多 16 小节。实际发送所选声轨的波形、频谱、现有点、声部、小节备注与要求，勾选音频时也会发送片段。音频中的其他乐器可能串入分轨。「按标注」随小节换轨。只在自己的工程中导入匹配的 JSON。</p>
+</details></div></main><div id="msg" hidden role="status"></div><script type="module" src="/onsets.js"></script></html>

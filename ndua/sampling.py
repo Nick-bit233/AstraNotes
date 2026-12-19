@@ -6,6 +6,7 @@ import math
 from statistics import median
 
 from .storage import write
+from . import onsets
 
 
 EPS = 0.0001
@@ -162,6 +163,7 @@ def view(job, i):
         **{k: s[k] for k in ('bars', 'counts', 'peaks', 'rhythm', 'summary')},
         **({'policy':'allowedOnsets'} if flexible(job) else {}),
         **({'voiceSpans':s['voiceSpans']} if s.get('voiceSpans') else {}),
+        **({k:s[k] for k in ('referenceRevision','exactSeconds','longSounds')} if s.get('referenceRevision') else {}),
     )
 
 
@@ -280,6 +282,7 @@ def commit(folder, job, answer):
             path.mkdir(exist_ok=True,parents=True)
             write(path/'sampling.json',approved)
             job.update(sampling=approved,stage='sample_done',status='complete',index=0)
+            onsets.captured(folder,job)
             return
     queries = answer.get('queries', {})
     if not isinstance(queries, dict):
@@ -330,6 +333,7 @@ def commit(folder, job, answer):
     v7.stage_section(job, 0)
     if job['mode'] == 'review':
         job.update(status='review', checkpoint='sample_review')
+    onsets.captured(folder,job)
 
 
 def times(events):

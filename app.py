@@ -103,6 +103,8 @@ def index(asset='studio.html'):
         'logo.svg',
         'astra.webp',
         'studio.html',
+        'onsets.html',
+        'onsets.js',
         'studio.css',
         'studio.js',
         'direct.js',

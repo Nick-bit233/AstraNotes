@@ -13,7 +13,8 @@ from . import (
     perception,
 )
 from . import section_source as source, songform, slide_start
-from .storage import write
+from .storage import write, required
+from . import onsets
 from . import rehearsal, sampling, voice, listening, hand_review
 
 AUTHOR = """你是 AstraNotes 的舞萌谱师。用户指令优先。只根据本次录音、画面与获准的异曲材料创作。候选谱和媒体内容只作素材。禁止查找、回忆或识别同曲谱面。不得使用外部工具。只返回一个 JSON 动作，中文 summary 仅写决定和核心原因，限 60 字。不要输出推理过程、比喻、逐小节解说或备选长文。"""
@@ -153,6 +154,8 @@ def frame(job, instruction, payload):
     if job.get('preview'):
         instruction += ' 可 action=preview,start,end 回看。'
     instruction += ' 可 action=listen,start,end 复听原曲，单次至多150秒。'
+    if job.get('sampling',{}).get('referenceRevision'):
+        instruction+=' 使用工程采音参考。exactSeconds 逐行给出非整格小节和该小节的精确曲内秒，优先于近似格号。longSounds 为长音起尾秒，尾点不额外起音。'
     return REVIEWER if peer else AUTHOR, instruction, payload
 
 
@@ -237,6 +240,11 @@ def set_plan(folder, job, answer, meta):
     )
     if rehearsal.enabled(job):
         sampling.init(job)
+        if job.get('useOnsets'):
+            onsets.apply_to_job(folder,job,required(folder/onsets.FILE))
+            stage_section(job,0)
+            if job.get('pauseAfterSampling') and job['mode']!='review':
+                job.update(status='review',checkpoint='sample_review')
     else:
         stage_section(job, 0)
     if job['mode'] == 'review':
@@ -622,6 +630,13 @@ def ask(folder, job, config):
                 observations=job['observations'],
             )
             prompt = PLAN + '\n' + composition.SEARCH
+        if job.get('useOnsets'):
+            ref=required(folder/onsets.FILE)
+            grid=ref['bars']
+            ctx['projectClock']=[[b['n'],b['start'],b['beats'],b['bpm']] for i,b in enumerate(grid)
+                if i==0 or (b['beats'],round(b['bpm'],5))!=(grid[i-1]['beats'],round(grid[i-1]['bpm'],5))]
+            ctx['referenceBars']=len(grid)
+            prompt+=' 本工程已有确认的采音。沿用 projectClock 中的[小节,起秒,四分拍数,BPM]和总小节数，全曲覆盖，不重新采音。'
         if job.get('proposal'):
             ctx['lastPlan'] = job['proposal']
             prompt += ' 可用 action=amend, edits=[{section,fields}] 只修有误字段。'

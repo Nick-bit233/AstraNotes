@@ -498,6 +498,8 @@ def lock(folder, job):
         v7.stage_section(job, 0)
         if job['mode'] == 'review':
             job.update(status='review', checkpoint='sample_review')
+    from . import onsets
+    onsets.captured(folder,job)
 
 
 def decide(folder, job, answer):

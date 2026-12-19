@@ -16,6 +16,7 @@ from flask import abort, jsonify, request, send_file
 import requests
 
 from .storage import read, write
+from . import onsets, onset_desk
 from . import (
     lyrics,
     agent,
@@ -157,6 +158,8 @@ def score_index(folder, meta, state, job=None):
 
 
 def register(app, project, write_state, project_lock, data_root):
+    onset_desk.register(app, project, project_lock)
+
     @app.post('/api/codex/models')
     def codex_models():
         return jsonify(models=codex_client.available_models(), preferred=codex_client.DEFAULT_MODEL)
@@ -269,6 +272,7 @@ def register(app, project, write_state, project_lock, data_root):
             stemReady=stems.ready(folder),
             movie=movie,
             requiresCopy=requires_copy(folder, record, job, ws),
+            hasOnsets=(folder / onsets.FILE).is_file() or bool((job or {}).get('sampling',{}).get('locked')),
             goal=job,
             stats=compact(state, meta),
             positions=score_index(folder, meta, state, job).public(),
@@ -510,7 +514,7 @@ def requires_copy(folder, record, job, ws):
                 or (folder / 'proposals').is_dir())
 
 
-def copy_project(source, state, ws):
+def copy_project(source, state, ws, *, inherit_onsets=True):
     """Publish a new project only after its assets and preferences are ready."""
     dest = source.parent / uuid.uuid4().hex[:12]
     dest.mkdir()
@@ -519,6 +523,8 @@ def copy_project(source, state, ws):
                      'analysis.json', 'features.npz', 'bands.npz'):
             if (source / name).is_file():
                 shutil.copyfile(source / name, dest / name)
+        if inherit_onsets:
+            onsets.copy_reference(source, dest)
         prefs = {k: ws[k] for k in ('memory', 'disabled', 'studyPins') if k in ws}
         write(dest / 'studio.json', dict(prefs, events=[]))
         write(dest / 'project.json', dict(state=state, revision=1))
@@ -669,8 +675,14 @@ def control(folder, action, req, write_state):
             meta = read(folder / 'analysis.json')
             state = chart.clean(current['state'], meta['duration'])
             state.update(title=state['title'][:119] + ' · 草稿副本', simai='')
-            folder = copy_project(folder, state, ws)
+            folder = copy_project(folder, state, ws, inherit_onsets=req.get('useOnsets', True))
             current = read(folder / 'project.json')
+        if job['arrangementVersion']==10:
+            ref=read(folder/onsets.FILE)
+            if ref and ref['work']['points']:
+                job['useOnsets']=True
+            if req.get('pauseAfterSampling') is True:
+                job['pauseAfterSampling']=True
         if ws['memory']:
             job['feedback'].append(dict(stage='project', note=ws['memory']))
         job['revision'] = current['revision']
@@ -723,6 +735,11 @@ def control(folder, action, req, write_state):
             abort(409)
         if req.get('mode') in ('auto', 'review'):
             job['mode'] = req['mode']
+        if (job.get('arrangementVersion')==10 and job.get('sampling',{}).get('locked')
+                and (not any(job['parts']) or (action=='revise' and req.get('useOnsets')))):
+            reference=onsets.status(folder,job)
+            if reference and (job.get('referenceRevision') or reference['revision']>1 or reference['source']!=job['id']):
+                onsets.apply_to_job(folder,job,reference)
         conductor.checkpoint(job, action != 'revise', req.get('feedback', ''), req.get('section'))
         if job['status'] == 'complete':
             log_human(job, '已确认最终版本。')
@@ -802,6 +819,10 @@ def run_turn(folder, req):
             selectedBars=[req.get('start'), req.get('end')],
         )
         if is_model:
+            ref=onsets.status(folder,read(folder/'goal.json'))
+            if ref:
+                bounds=grid.window(*req['selection']) if selection else (0,meta['duration'])
+                context['samplingReference']=onsets.context(ref,*bounds)
             event['engine'] = config[1]
             context['references'] = grid.mentions(user)
             # A follow-up may refine an unapplied proposal. The saved score stays explicit.

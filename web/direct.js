@@ -42,6 +42,8 @@ export function mount(ctx){
       '<label>配置参考<select id="knowledgeMode"><option value="off">关闭</option><option value="local">本地索引</option><option value="online">本地索引及在线转录</option></select></label>'+
       '<p id="knowledgeHint"></p><label id="excludeBox" hidden>额外排除的曲名（可选）<input id="excludeSong" maxlength="128"></label>'+
       '<fieldset id="arrangementControls"><legend>编排</legend>'+
+      '<label id="reuseOnsetsLabel"><input type="checkbox" id="reuseOnsets" checked>沿用工程采音参考，跳过重新采音</label>'+
+      '<label><input type="checkbox" id="pauseAtOnsets">采音后暂停，先在采音工作台核对</label>'+
       '<label>采音输入<select id="listeningInput"><option value="auto">自动 · 目标分轨＋波形＋频谱</option><option value="wave">目标分轨＋波形</option><option value="spec">目标分轨＋波形＋频谱</option><option value="fourwave">原四轨＋波形</option><option value="four">原四轨＋波形＋频谱</option><option value="plain">目标分轨 · 仅音频</option></select></label>'+
       '<label>谱风　<output id="styleText"></output><input type="range" id="draftStyle" min="0" max="100" step="1" value="60"></label>'+
       '<p>0 纯键 · 60 综合 · 100 星星主导</p>'+
@@ -58,11 +60,14 @@ export function mount(ctx){
       (fork?'<p>副本沿用素材、记忆和配置，原谱与对话保留在原工程。</p>':''),
       fork?'创建副本并启动':'启动任务',async()=>{
         const r=await post(fork?'fork':'start',{...providerFields(),knowledge:$('knowledgeMode').value,excludeSong:$('excludeSong').value,engine:'llm',task:$('brief').value,mode:$('supervise').value,
+          pauseAfterSampling:$('pauseAtOnsets').checked,useOnsets:$('reuseOnsets').checked,
           listeningInput:$('listeningInput').disabled?'auto':$('listeningInput').value,style:Number($('draftStyle').value),stamina:Number($('draftStamina').value),autonomy:$('draftAutonomy').value,
           allowCustomSlideStart:$('allowCustomSlideStart').checked,reviewer:$('usePeer').checked,stems:$('useStems').checked,lyrics:$('useLyrics').checked,images:$('imageShare').checked,audio:$('audioShare').checked})
         rememberModel(r.id)
         location.href='/?id='+r.id
       })
+    $('reuseOnsetsLabel').hidden=!desk.hasOnsets
+    $('reuseOnsets').disabled=!fork
     const mode=$('knowledgeMode')
     function showBudget(){
       const x=Number($('draftStyle').value),points=[[0,0],[40,8],[60,20],[80,50],[95,90],[100,100]]
@@ -376,12 +381,14 @@ export function mount(ctx){
       '<p id="lastReview"></p><label>意见与建议<textarea id="feedback" maxlength="5000" placeholder="例如，第 2 段末尾保留停顿，重新听一下鼓花。"></textarea></label>'+
       '<label>下一步<select id="decision"></select></label>'+
       '<label id="partBox">指定段落<select id="part"></select></label>'+
+      (job.sampling?.locked?'<button id="openSampling" type="button">打开采音工作台</button>':'')+
+      (job.arrangementVersion===10&&hasParts?'<label id="useEditBox"><input type="checkbox" id="useEdited">返修采用最新工程采音参考（需要整谱复检）</label>':'')+
       '<label>接下来的监督方式<select id="mode"><option value="auto">全自动</option><option value="review">逐阶段审核</option></select></label>',
       '确认并继续',async()=>{
         const action=$('decision').value
         if((action!=='approve'||job.stage!=='done')&&!modelReadyForReview())throw Error('请先在模型接入中选用本任务的模型')
         const r=await post(action,{...providerFields(),engine:'llm',step:job.actions.length,session:job.id,section:$('part').value||undefined,
-          mode:$('mode').value,feedback:$('feedback').value})
+          useOnsets:!!$('useEdited')?.checked,mode:$('mode').value,feedback:$('feedback').value})
         $('message').value=''
         const prior=$('missionNote')
         if(prior){prior.disabled=true;prior.textContent='已提交…'}
@@ -391,7 +398,11 @@ export function mount(ctx){
     $('lastReview').textContent=(job.error||job.history.at(-1)?.summary||'')+'　模型为 '+job.model
     if(!done)$('decision').append(new Option(waitingReview?'通过本阶段':'继续上次任务',waitingReview?'approve':'resume'))
     $('decision').append(new Option(hasParts?'按建议重写指定段落':'按建议重做本阶段','revise'))
-    $('decision').onchange=()=>{$('partBox').hidden=!hasParts||$('decision').value!=='revise'}
+    if($('openSampling'))$('openSampling').onclick=()=>$('onsets').click()
+    $('decision').onchange=()=>{
+      $('partBox').hidden=!hasParts||$('decision').value!=='revise'
+      if($('useEditBox'))$('useEditBox').hidden=$('partBox').hidden
+    }
     $('decision').onchange()
     $('mode').value=job.mode
     $('feedback').value=$('message').value
