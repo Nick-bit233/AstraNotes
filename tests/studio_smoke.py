@@ -109,8 +109,7 @@ def verify():
             t.click('#buttons .primary')
             t.click('#create')
             t.select_option('#supervise', 'review')
-            t.check('#audioShare')
-            t.check('#imageShare')
+            assert t.is_checked('#audioShare') and t.is_checked('#imageShare')
             t.click('#buttons .primary')
             t.wait_for_selector('#missionNote:text("审核与反馈")')
             pid = t.url.split('?id=')[1]

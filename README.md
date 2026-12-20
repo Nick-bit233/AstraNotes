@@ -274,4 +274,4 @@ AstraNotes 桌面发行版采用 [GNU GPL v3.0](desktop/LICENSE)（`GPL-3.0-only
 
 使用单独的 Python 环境。请参考[六轨分离](docs/guides/audio.md#六轨分离)与<code>.dist-info</code> 目录。
 
-
+</details>

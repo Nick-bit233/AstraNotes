@@ -19,7 +19,7 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
     '<div class="kbRow kbFilters"><select id="sgTag" aria-label="添加手法标签"></select>'+
     '<input id="sgShape" aria-label="Simai 路径" placeholder="路径或组合，如 1V35、pp、- p、- * -">'+
     '<div class="kbRow" id="sgQuick"></div></div>'+
-    '<div class="kbRow"><label class="sgWhole"><input type="checkbox" id="sgWhole"> 仅完整路径</label><label id="sgWeakLabel" class="sgWhole" hidden><input type="checkbox" id="sgWeak"> 显示仅在Silde启动拍出现其他同时处理Note的结果</label><div class="kbRow" id="sgSelected"></div></div><div id="sgStatus" role="status"></div>'+
+    '<div class="kbRow"><label class="sgWhole"><input type="checkbox" id="sgWhole"> 仅完整路径</label><label id="sgWeakLabel" class="sgWhole" hidden><input type="checkbox" id="sgWeak"> 显示仅在 Slide 启动拍出现其他同时处理Note的结果</label><div class="kbRow" id="sgSelected"></div></div><div id="sgStatus" role="status"></div>'+
     '<div class="kbSplit"><section><div id="sgPager" class="kbRow"></div><div id="sgList"></div></section>'+
     '<section id="sgDetail"></section></div>'
   let tags=['一笔画'],index=null,ticket=0,detail=0,seed=null,present=false,guideTicket=0

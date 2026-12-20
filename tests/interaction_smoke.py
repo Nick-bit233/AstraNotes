@@ -70,12 +70,16 @@ def verify():
             p.click('#startDraft')
             p.wait_for_selector('#heading:text("生成全曲草稿")')
             assert p.inner_text('#modal strong') == '关闭软件窗口不会终止任务'
+            assert p.is_checked('#audioShare') and p.is_checked('#imageShare')
+            p.uncheck('#audioShare')
+            p.uncheck('#imageShare')
             p.fill('#brief','临时目标')
             p.click('#buttons .primary')
             p.select_option('#connection','env')
             p.click('#buttons .primary')
             p.wait_for_selector('#brief')
             assert p.input_value('#brief') == '临时目标'
+            assert not p.is_checked('#audioShare') and not p.is_checked('#imageShare')
             p.click('#close')
             p.click('#dismissWelcome')
             p.reload()

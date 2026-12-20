@@ -135,11 +135,13 @@ def verify():
             assert page.locator('.user small').last.inner_text()=='v1'
             page.click('#create')
             assert page.inner_text('#buttons .primary')=='创建副本并启动'
-            page.check('#imageShare')
+            assert page.is_checked('#audioShare') and page.is_checked('#imageShare')
+            page.uncheck('#audioShare')
             page.select_option('#supervise','review')
             page.click('#buttons .primary')
             page.wait_for_selector('#title:text("草稿副本")')
             assert launch.call_args.args[1]['mode']=='review'
+            assert not launch.call_args.args[1]['audio'] and launch.call_args.args[1]['images']
             assert storage.required(source/'project.json')==before
             assert len(studio.workspace(source)['events'])==4
             page.click('#homeLink')

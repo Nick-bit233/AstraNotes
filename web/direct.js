@@ -31,8 +31,12 @@ export function mount(ctx){
   function start(){
     stop()
     const fork=Boolean(job||desk.requiresCopy||desk.events.length||desk.state.simai.trim())
-    const codex=provider()?.kind==='codex'
-    const spectra=(provider()?.model||setup.model)==='claude-fable-5-2-official'&&(provider()?.provider||setup.provider)==='api.tensoris.ai'
+    const profile=provider()
+    const codex=profile?.kind==='codex'
+    const noAudio=codex&&profile.audio===false
+    const spectra=(profile?.model||setup.model)==='claude-fable-5-2-official'&&(profile?.provider||setup.provider)==='api.tensoris.ai'
+    const audioLabel=noAudio?'所选 Codex 模型不支持音频输入':
+      spectra?'警告：当前无法识别 WAV 音频，模型将丢失音频输入（仍可通过波形图和频谱图输入启动任务）':'为模型提供多音频声道和判定音叠加（默认开启）'
     dialog(fork?'在副本中创作':'生成全曲草稿',
       '<p id="target"></p><label>创作目标<textarea id="brief" maxlength="5000" required></textarea></label>'+
       '<label>审核方式<select id="supervise"><option value="auto">全自动</option><option value="review">分阶段审核</option></select></label>'+
@@ -46,13 +50,13 @@ export function mount(ctx){
       '<p>综合配置占目标谱面的比例，0为纯键盘，100为纯星星</p>'+
       '<label>体力要求　<output id="loadText"></output><input type="range" id="draftStamina" min="0" max="100" value="50"></label>'+
       '<label>改写幅度<select id="draftAutonomy"><option value="low">低</option><option value="balanced" selected>平衡</option><option value="high">不限</option></select></label>'+
-      '<label><input type="checkbox" id="allowCustomSlideStart">允许有明确引导的Silde启动拍修改</label></fieldset>'+
+      '<label><input type="checkbox" id="allowCustomSlideStart">允许有明确引导的 Slide 启动拍修改</label></fieldset>'+
       '<label><input type="checkbox" id="useStems">在本机分离音轨</label>'+
       '<label><input type="checkbox" id="useLyrics">发送本地识别的歌词及时间戳</label>'+
       '<p id="lyricsHint"></p>'+
       '<label><input type="checkbox" id="usePeer">启用独立审谱（消耗额外模型额度）</label>'+
-      '<label><input type="checkbox" id="audioShare">'+(spectra?'警告：当前无法识别 WAV 音频，模型将丢失音频输入（仍可通过波形图和频谱图输入启动任务）':'为模型提供多音频声道和判定音叠加（默认开启）')+'</label>'+
-      '<label><input type="checkbox" id="imageShare" required>为模型提供视频帧和谱面预览帧图像（默认开启）</label>'+
+      '<label><input type="checkbox" id="audioShare" '+(noAudio?'disabled':'checked')+'>'+audioLabel+'</label>'+
+      '<label><input type="checkbox" id="imageShare" checked required>为模型提供视频帧和谱面预览帧图像（默认开启）</label>'+
       '<p>注意：任务进行时将会持续消耗模型额度，<strong>关闭软件窗口不会终止任务</strong>，要暂停或终止，请点击「暂停创作」或「终止任务」</p>'+
       (fork?'<p>将自动创建本工程的副本，并在副本中启动自动制谱任务。</p>':''),
       fork?'创建副本并启动':'启动任务',async()=>{
@@ -92,7 +96,7 @@ export function mount(ctx){
     $('useLyrics').disabled=!desk.lyricsAvailable
     $('lyricsHint').textContent=desk.lyricsAvailable?'':'未安装歌词识别模型'
     if($('engine').value==='llm'){
-      $('target').textContent=(codex?'Codex · ':'API · ')+(provider()?.model||setup.model)
+      $('target').textContent=(codex?'Codex · ':'API · ')+(profile?.model||setup.model)
     }else{
       $('target').textContent='请先连接并配置模型'
       const next=$('buttons').querySelector('[type=submit]')
@@ -105,7 +109,7 @@ export function mount(ctx){
           start()
           for(const [id,value,checked] of saved){
             const x=$(id)
-            if(!x||x.disabled||id==='imageShare'||id==='audioShare')continue
+            if(!x||x.disabled)continue
             x.value=value
             if(x.type==='checkbox')x.checked=checked
             x.onchange?.();x.oninput?.()
@@ -114,8 +118,6 @@ export function mount(ctx){
       }
     }
     $('brief').value=$('message').value.trim()||'结合音乐和画面写一份完整的舞萌 MASTER 谱面，自选采音、谱面配置和等级。完成后检查节奏、手顺和难度，修改有问题的段落。'
-    $('audioShare').checked=codex&&provider()?.audio!==false
-    $('audioShare').disabled=codex&&provider()?.audio===false
     function updateInput(){
       $('listeningInput').disabled=!$('audioShare').checked||!$('useStems').checked
       $('listeningInput').title=$('listeningInput').disabled?'需启用分轨和音频，关闭分轨后只听原混。':''
