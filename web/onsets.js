@@ -38,7 +38,7 @@ async function flush(){
 $('store').onclick=async()=>{
  try{failed=false;warning();await flush();if(!dirty)msg('当前采音参考已保存')}catch(e){warning(e.message)}
 }
-$('reload').onclick=()=>{if((dirty||proposal||asking)&&!confirm('重新载入将放弃本页未保存修改及模型候选。继续吗？'))return;dirty=false;proposal=null;asking=false;location.reload()};
+$('reload').onclick=()=>{if((dirty||proposal||asking)&&!confirm('重新载入会丢弃本页未保存的修改和模型建议。继续吗？'))return;dirty=false;proposal=null;asking=false;location.reload()};
 window.addEventListener('beforeunload',e=>{if(dirty||proposal||asking){e.preventDefault();e.returnValue=''}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty&&!failed)flush().catch(()=>{})});
 
@@ -428,7 +428,7 @@ function editLane(c){
 }
 let uid=0,edited=new Set();
 function hint(){
- $('tip').textContent=tail?'选择长音结束位置，可先翻页。按 Esc 取消。':mode?'当前版本只读。点击波形定位，切回「工程参考」可修改。':'点击波形加点，拖动改拍，右键删除。选中后可微调或标记长音。'
+ $('tip').textContent=tail?'选择长音结束位置，可先翻页。按 Esc 取消。':mode?'当前版本只读。点击波形定位，切回「工程参考」可修改。':''
 }
 function viewRows(){
  const list=[];
@@ -466,7 +466,7 @@ function render(){
  $('undo').disabled=mode!==0||!!proposal||asking||!mine.undo.length;$('redo').disabled=mode!==0||!!proposal||asking||!mine.redo.length;
  $('reset').disabled=mode!==0||!!proposal||asking||!edited.has(n);
  $('barTitle').textContent='第 '+n+' 小节';
- $('op').textContent=edited.has(n)?'已修改':r.kind==='insert'?'临时接奏':'';
+ $('op').textContent=edited.has(n)?'已修改':r.kind==='insert'?'临时切换声部':'';
  $('kind').textContent=({carry:'跨小节延音',main:'主声部',rest:'休止或余响',insert:'补入其他声部'})[r.kind]||'';
  $('pointTimes').textContent='第 '+n+' 小节拍位　'+(barPts(n).map(p=>beat(p.t)).join('  ·  ')||'无新起音');
  $('time').textContent=p?'M'+barAt(p.t)+' · 第 '+beat(p.t)+' 拍 · '+p.t.toFixed(3)+'s'+(p.end?' → M'+barAt(p.end)+' · '+beat(p.end)+'拍':''):'点选波形上的采音点';
@@ -484,7 +484,7 @@ function render(){
  const empty=d.bars.filter(r=>!barPts(r.n).length).map(r=>r.n);
  $('empty').textContent='空小节 '+empty.length+' ›';$('empty').onclick=()=>jumpList(empty);
  $('holes').replaceChildren(...d.bars.filter(r=>empty.includes(r.n)||track(r.n).kind==='insert').map(r=>btn((empty.includes(r.n)?'空 ':'接 ')+r.n,()=>toBar(r.n),'mini')));
- const candidates=[['工程参考',mine.work],['初始点',mine.base]];
+ const candidates=[['工程参考',mine.work],['原始采音点',mine.base]];
  if(proposal)candidates.push(['模型建议',proposal.work]);
  $('mode').replaceChildren(...candidates.map(([s,e],i)=>btn(s+' '+e.points.length,()=>selectMode(i),mode===i?'on':'')));
  showCost();
@@ -568,7 +568,7 @@ function batches(){
 function showCost(){
  if(!d)return;
  const count=batches().length;
- $('cost').textContent=!d.canAsk?'工程禁用了模型改写。':!provider.available?'请在制谱工程中选好模型，重新打开采音工作台。':
+ $('cost').textContent=!d.canAsk?'当前禁止模型修改谱面。可在「记忆与工具」中重新启用。':!provider.available?'请在制谱工程中选好模型，重新打开采音工作台。':
   !count?'请填写有效小节范围。':'将发送'+(channel==='silent'?'按标注':names[channel])+'的波形、频谱和当前标记'+($('withAudio').checked?'及音频':'')+'，共 '+count+' 次模型调用，可能计费。';
  $('suggest').disabled=!d.canAsk||!provider.available||!count||asking||!!proposal;
 }
@@ -596,7 +596,7 @@ function discard(){
 }
 async function propose(){
  if(asking||proposal)return;
- const parts=batches(),instruction=$('ask').value.trim()||'按当前声部复听，补齐真实起音、切分和弱起，清除虚音。';
+ const parts=batches(),instruction=$('ask').value.trim()||'请在当前声部补上漏掉的起音、切分和弱起，删除无听感或无效的采音点。';
  if(!parts.length)return;
  const from=parts[0][0],to=parts.at(-1)[1],input=channel==='silent'?'auto':channel;
  const audio=$('withAudio').checked;

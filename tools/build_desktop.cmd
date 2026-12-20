@@ -9,7 +9,8 @@ cd /d "%ROOT%"
 if not defined NDUA_QT set "NDUA_QT=%ROOT%\.local\qt"
 set "PATH=%NDUA_QT%\bin;%PATH%"
 if not defined ASTRA_JOBS set "ASTRA_JOBS=5"
-cmake -S desktop -B .local\desktop-build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=%NDUA_QT%"
+if not defined ASTRA_LOCAL_BASS set "ASTRA_LOCAL_BASS=OFF"
+cmake -S desktop -B .local\desktop-build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=%NDUA_QT%" "-DASTRA_LOCAL_BASS=%ASTRA_LOCAL_BASS%"
 if errorlevel 1 exit /b 1
 cmake --build .local\desktop-build --parallel %ASTRA_JOBS% --target AstraNotes
 if errorlevel 1 exit /b 2

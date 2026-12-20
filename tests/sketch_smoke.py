@@ -143,7 +143,7 @@ def verify():
             assert 'base64' not in str(studio.workspace(folder))
             p.locator('.skHistory summary').last.click()
             assert '顺时针' in p.locator('.skHistory').last.inner_text()
-            p.locator('.decision').get_by_text('应用改稿').click()
+            p.locator('.decision').get_by_text('应用候选谱').click()
             p.click('#buttons .primary')
             p.wait_for_selector('#version:text("v2")')
             assert storage.required(folder/'project.json')['state']['simai'] == score

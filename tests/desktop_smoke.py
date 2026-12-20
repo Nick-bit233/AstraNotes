@@ -1,4 +1,4 @@
-"""Exercise the real WebView2, Qt Quick surface and BASS transport on synthetic material."""
+"""Exercise the real WebView2, Qt Quick surface and Qt audio on synthetic material."""
 
 import json
 from pathlib import Path
@@ -11,8 +11,9 @@ import sys
 from PIL import Image, ImageChops, ImageStat
 
 import app
+from desktop_setup import locate_mia, media_tools
 from ndua import media, storage
-from tools.package_desktop import LOCAL, portable
+from tools.package_desktop import LOCAL, ROOT, VERSION, portable
 
 SCORE = '(120){4}1/3,2h[4:2],7,8-4[4:2],,C,3w7[4:2],,,,7,8,1,2,E'
 CHECK_RUNTIME = """
@@ -39,11 +40,16 @@ def verify():
     if len(sys.argv)>1:
         target=Path(tempfile.mkdtemp(prefix='desktop-zip-桌面 测试-',dir=LOCAL))
         with zipfile.ZipFile(sys.argv[1]) as kit:
+            assert kit.read('AstraNotes/VERSION').decode('ascii').strip()==VERSION
+            assert kit.read('AstraNotes/LICENSE.txt')==(ROOT/'desktop/LICENSE').read_bytes()
+            for item in ('THIRD_PARTY_NOTICES.md','使用说明.txt','notices/MiaCode-LICENSE',
+                         'notices/Qt/LGPL-3.0-only.txt','notices/LGPL-2.1.txt','imageformats/qico.dll'):
+                assert kit.getinfo('AstraNotes/'+item).file_size, item
             for name in kit.namelist():
                 name=name.lower()
                 assert not name.startswith(('astranotes/data/', 'astranotes/exports/',
                                             'astranotes/.local/webview-profile/'))
-                assert not name.endswith(('miacode.path','.env','.mp3','.mp4','.pt','.th'))
+                assert not name.endswith(('miacode.path','desktop-setup.json','.env','.mp3','.mp4','.pt','.th'))
                 assert not (Path(name).name.startswith('bass') and name.endswith('.dll'))
             kit.extractall(target)
         dest=target/'AstraNotes'
@@ -72,7 +78,8 @@ def verify():
     env={k:v for k,v in os.environ.items() if not k.startswith(('NDUA_', 'PYTHON', 'QT_','QML_'))}
     env['NDUA_MIACODE']=os.environ['NDUA_MIACODE']
     env['PATH']=os.environ['SystemRoot']+'\\System32;'+os.environ['SystemRoot']
-    media_env={**env,'PATH':env['PATH']+';'+str(Path(env['NDUA_MIACODE']).parent/'ffmpeg')}
+    tools=media_tools(dest,locate_mia(env['NDUA_MIACODE']))
+    media_env={**env,'PATH':env['PATH']+';'+str(Path(tools['ffmpeg']).parent)}
     subprocess.run([dest/'runtime/python.exe','-B','-c',CHECK_RUNTIME],cwd=dest,
                    env=media_env,timeout=60,check=True)
     proc=subprocess.run([str(dest/'AstraNotes.exe'),'--smoke'],cwd=dest,env=env,timeout=65)
@@ -99,7 +106,14 @@ def verify():
     assert not (folder/'renders').exists()
     assert original==[(folder/name).read_bytes() for name in ('project.json','studio.json')]
     assert '/timeline.js' not in (dest/'desktop-server.log').read_text('utf8')
-    print('PASS: Qt Quick, WebView2, BASS, video, pause, step, empty candidate, 0.5x, restore, no clip or chat')
+    log=(dest/'smoke-engine.log').read_text('utf8')
+    for rate,lower in [('1',0),('0.5',9400)]:
+        played=[int(line.split()[-1]) for line in log.splitlines()
+                if line.startswith('music '+rate+' ') and int(line.split()[-1])>=lower]
+        assert len(played)>=3 and played[-1]-played[0]>350,played
+    assert 'sfx "' in log, log[-1000:]
+    assert not list(dest.glob('bass*.dll'))
+    print('PASS: window icon, Qt Quick, WebView2, music, SFX, video, pause, step, empty candidate, 0.5x, restore')
 
 
 if __name__=='__main__':

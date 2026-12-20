@@ -17,7 +17,7 @@
         <button id="fromChart"><i data-icon="code"></i>导入 Simai<i data-icon="arrow"></i></button>
         <button id="openProject" disabled><i data-icon="books"></i>打开工程<i data-icon="arrow"></i></button>
         <div id="bootIssue" role="status">
-          <span id="bootMessage">工作台加载时间较长。若页面没有响应，请重新加载。</span>
+          <span id="bootMessage">检测到加载时间过长。页面若一直无响应，请点「重新加载」。</span>
           <a href="">重新加载</a><a href="/" id="bootHome" hidden>返回首页</a>
         </div>
       </div>
@@ -73,8 +73,8 @@
   <section id="mission" hidden></section>
   <section id="welcome" hidden aria-label="空白工程引导">
     <h2><i data-icon="spark"></i>从空白谱面开始</h2>
-    <p>推荐使用「创作完整草稿」，由 AI 生成全曲谱面供参考。完整生成会消耗较多 Token，请按需选择。也可以直接和 AI 对话，一步一步创作。</p>
-    <div class="row"><button class="primary" id="startDraft">开始全流程创作</button><button id="dismissWelcome">关闭此消息</button></div>
+    <p>对话以开始谱面创作，也可以选择启动生成全曲的任务，生成全曲可能会消耗较多模型额度。</p>
+    <div class="row"><button class="primary" id="startDraft">生成全曲草稿</button><button id="dismissWelcome">隐藏引导</button></div>
   </section>
   <section id="feed" aria-label="工程对话" aria-live="polite"></section>
   <section id="compose">
@@ -83,15 +83,15 @@
       <button id="stopTurn" type="button">停止生成</button>
     </div>
     <div class="quick">
-      <button id="sketch" title="在舞萌游玩区域画草图，附到对话后生成候选谱"><i data-icon="edit"></i>草图转谱<span id="sketchCount" hidden></span></button>
+      <button id="sketch" title="绘制草图作为提示词"><i data-icon="edit"></i>草图转谱<span id="sketchCount" hidden></span></button>
       <button data-action="frame"><i data-icon="frame"></i>取当前帧</button>
       <button id="sources"><i data-icon="disc"></i>分轨试听</button>
       <button id="motion"><i data-icon="sliders"></i>双手模拟</button>
-      <button data-action="review"><i data-icon="check"></i>审查</button>
+      <button data-action="review"><i data-icon="check"></i>检查谱面</button>
     </div>
     <div class="composer">
       <div id="attachments"></div>
-      <textarea id="message" rows="3" maxlength="2200" placeholder="输入指令或描述想改的地方…"></textarea>
+      <textarea id="message" rows="3" maxlength="2200" placeholder="说说你想怎么写/改…"></textarea>
       <div class="row">
         <button id="pin" title="将当前播放位置插入本条消息"><i data-icon="pin"></i>引用位置</button>
         <button id="scope" title="将小节、拍位或 Combo 范围插入本条消息"><i data-icon="sliders"></i>引用范围</button>

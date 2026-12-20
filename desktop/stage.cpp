@@ -9,8 +9,7 @@
 #include <QVideoSink>
 #include <QVideoFrame>
 #include <cmath>
-#include "audio/bass/BassPreviewAudioBackend.h"
-#include "audio/PreviewAudioSettings.h"
+#include "stage_audio.h"
 #include "core/chart/parser/SimaiParser.h"
 #include "core/chart/model/TimelineMarkerOffset.h"
 #include "core/video/AssetPaths.h"
@@ -24,9 +23,8 @@ Stage::Stage(QWindow *parent, const QString &assets, const QString &projects)
     setFlags(Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
     setColor(Qt::black);
     miacode::assets::setAssetRoot(assets);
-    qputenv("MIACODE_PREVIEW_SFX_DIR", (assets+"/SFX").toUtf8());
     runtime_ = new PreviewRuntime(this);
-    runtime_->setSkinDirectory(assets+"/skin/skinDX");
+    runtime_->setSkinDirectory(qEnvironmentVariable("ASTRA_SKIN",assets+"/skin/skinDX"));
     runtime_->setOutlineVariant(PreviewOutlineVariant::Line);
     runtime_->setOutlineImagePath(assets+"/background/outline_line.png");
     scene_ = new PreviewQuickSceneRoot(contentItem());
@@ -42,7 +40,7 @@ Stage::Stage(QWindow *parent, const QString &assets, const QString &projects)
     connect(contentItem(), &QQuickItem::heightChanged, this, resizeScene);
     resizeScene();
 
-    audio_ = std::make_unique<BassPreviewAudioBackend>();
+    audio_ = std::make_unique<StageAudio>();
     movie_ = new QMediaPlayer(this);
     frames_ = new QVideoSink(this);
     movie_->setVideoSink(frames_);
@@ -65,7 +63,6 @@ Stage::Stage(QWindow *parent, const QString &assets, const QString &projects)
 
 Stage::~Stage() {
     detach();
-    audio_->prepareForShutdown();
     runtime_->clearVisibleHostWindow(this);
     scene_->setRuntime(nullptr);
     releaseResources();
@@ -107,15 +104,13 @@ void Stage::load(const QJsonObject &msg) {
         runtime_->setStageMediaAvailable(pv || folder.exists("bg.jpg"));
         if (folder.exists("bg.jpg")) runtime_->setMediaFrame(QImage(folder.filePath("bg.jpg")));
         if (pv) movie_->setSource(QUrl::fromLocalFile(folder.filePath("pv.mp4")));
-        // MiaCode resolves the audio from the chart's directory. Never write a maidata file.
-        audio_->setChartPath(folder.filePath("maidata.txt"));
-        if (!audio_->audioEngineInitialized()) audio_->reloadAssets(PreviewAudioSettings{});
+        audio_->load(folder);
     }
     levels();
-    audio_->configureTimeline(notes, rate_, PreviewTimingSettings{});
+    audio_->configureTimeline(notes, rate_);
     ready_=true;
     seek(msg["at"].toDouble());
-    if (!parsed.errors.empty()) report("谱面存在语法错误，仅显示已解析的音符");
+    if (!parsed.errors.empty()) report("部分音符无法显示。请在检查Simai语法问题。");
     if (!audio_->hasBackgroundTrack()) report("MiaCode 未能加载音轨，请检查音频输出设备");
 }
 
@@ -135,10 +130,9 @@ void Stage::seek(double at) {
 
 void Stage::play() {
     if (!ready_ || playing_) return;
-    if (!audio_->hasBackgroundTrack()) return report("MiaCode 音频未就绪");
+    if (!audio_->hasBackgroundTrack()) return report("音频还没准备好，请稍后再播放。");
     if (time_>=duration_-.03) time_=0;
-    audio_->setPlaybackTransactionId(++sequence_);
-    start_=audio_->startPreviewPlaybackTransaction(time_,false,rate_);
+    start_=audio_->play(time_,rate_);
     clock_.start();
     if (!movie_->source().isEmpty()) {
         movie_->setPlaybackRate(rate_);
@@ -155,18 +149,15 @@ void Stage::pause() {
     if (!playing_) return;
     playing_=false;
     movie_->pause();
-    audio_->pausePreviewPlaybackTransaction();
-    audio_->stopSfxVoices();
+    audio_->pause();
     report();
 }
 
 void Stage::tick() {
     if (!playing_) return;
     // As in MiaCode 2.0.1's TimelineFlow, the running master is monotonic.
-    // BASS's authoritativeSecond() is a snapshot at transport transitions.
     time_=qBound(0.,start_+clock_.nsecsElapsed()*1e-9*rate_,duration_);
-    audio_->syncBackgroundTrack(time_);
-    audio_->drainEvents(time_);
+    audio_->tick(time_);
     runtime_->setPlayheadSeconds(time_);
     if (notify_.elapsed()>=33) {
         if (movie_->isPlaying() && std::abs(movie_->position()-time_*1000)>120)
@@ -192,7 +183,6 @@ void Stage::command(const QJsonObject &msg) {
         const bool resume=playing_;
         pause();
         rate_=qBound(.5,msg["value"].toDouble(1),1.);
-        audio_->setBackgroundTrackPlaybackRate(rate_);
         if (resume) play();
     }
 }

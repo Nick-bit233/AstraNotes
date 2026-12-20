@@ -96,42 +96,41 @@ h1 span{border-color:#524e64;color:#cfcae8}#title{color:#f6f4ff}
 <div class="spread"><div class="row"><button id="play">▶ 播放</button><button id="one">听本小节</button><button id="four">听四小节</button><button id="loop" aria-pressed="false">循环</button>
 <select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value=".9">0.9×</option><option value="1" selected>1×</option></select></div>
 <div class="row"><span id="level"></span><span id="clock"></span></div></div>
-<canvas id="map" aria-label="全曲点位概览，点击定位小节"></canvas>
+<canvas id="map" aria-label="全曲采音点，点击跳到对应小节"></canvas>
 <div class="spread"><div class="row" id="source"></div>
 <div class="row"><small>提示音</small><input id="gain" type="range" min="0" max="140" value="84" aria-label="提示音量"><small id="ready">准备音频</small></div>
 </div></section>
-<div class="spread toolbar"><div class="tabs" id="mode"></div><div class="row"><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="reset">还原本小节</button><button id="csv">逐点 CSV ↓</button></div></div>
+<div class="spread toolbar"><div class="tabs" id="mode"></div><div class="row"><button id="undo">↶ 撤销</button><button id="redo">↷ 重做</button><button id="reset">还原本小节</button><button id="csv">导出采音点 CSV ↓</button></div></div>
 <div class="layout"><article>
 <div class="spread"><div class="row"><button id="back" title="上一小节">‹</button><label>第 <input type="number" min="1" id="jump" aria-label="小节号"> 小节</label><button id="next" title="下一小节">›</button><button id="empty">下个空小节</button></div>
-<div class="row"><button id="tap" title="播放中按 T 记录当前时刻">打点 T</button><label>吸附 <select id="grid"><option value="4">4 分</option><option value="8">8 分</option><option value="12">8 分三连</option><option selected value="16">16 分</option><option value="24">16 分三连</option><option value="32">32 分</option><option value="48">32 分三连</option><option value="64">64 分</option><option value="0">自由</option></select></label></div>
+<div class="row"><button id="tap" title="播放中按 T 记录当前时刻">打点 T</button><label>吸附到拍格 <select id="grid"><option value="4">4 分</option><option value="8">8 分</option><option value="12">8 分三连</option><option selected value="16">16 分</option><option value="24">16 分三连</option><option value="32">32 分</option><option value="48">32 分三连</option><option value="64">64 分</option><option value="0">自由</option></select></label></div>
 </div>
 <div id="lanes"></div>
 <div class="spread"><div class="row"><button id="prev4">‹ 前四小节</button><button id="next4">后四小节 ›</button></div>
-<div class="key"><span><i></i>初始点</span><span><i style="background:#d17127"></i>已改动</span><span><i style="background:#d2b3a2"></i>原位置</span></div></div>
+<div class="key"><span><i></i>原始采音点</span><span><i style="background:#d17127"></i>已改动</span><span><i style="background:#d2b3a2"></i>原位置</span></div></div>
 <div id="tip"></div><div id="pointTimes"></div>
 </article>
 <aside>
-<section id="assistant"><div class="spread"><h2>请模型调整采音</h2><small id="provider"></small></div>
+<section id="assistant"><div class="spread"><h2>用 AI 调整采音</h2><small id="provider"></small></div>
 <div class="row bounds"><input type="number" min="1" id="lo" aria-label="模型选区起始小节"><span>至</span><input type="number" id="hi" min="1" aria-label="模型选区结束小节"><button class="mini" id="usePage">本页</button><button class="mini" id="all">全曲</button></div>
 <label for="ask">调整要求</label><textarea id="ask" rows="2" maxlength="2000" placeholder="例如，跟随主唱补齐切分，保留跨小节的长音"></textarea>
-<div class="spread"><label><input type="checkbox" id="withAudio" checked> 附选中声轨音频</label><button id="suggest" class="primary">生成建议</button></div>
+<div class="spread"><label><input type="checkbox" id="withAudio" checked> 向模型发送所选声轨的音频</label><button id="suggest" class="primary">生成建议</button></div>
 <small id="cost"></small><div id="suggestion" hidden><p id="summary"></p><div class="row"><button id="accept" class="primary">采纳建议</button><button id="discard">放弃</button></div></div></section>
 <hr><div class="spread"><b id="barTitle"></b><span id="op"></span></div>
 <div id="pointBox"><div id="time"></div>
 <div class="row"><button id="minus">−10 ms</button><button id="plus">+10 ms</button><button id="del">删除</button></div>
-<div class="row" style="margin-top:6px"><button id="tail">标记长音</button><button id="clearTail">清除尾点</button></div>
+<div class="row" style="margin-top:6px"><button id="tail">标记长音</button><button id="clearTail">移除长音结束点</button></div>
 </div>
 <div class="spread"><b>采音声部</b><small id="kind"></small></div>
-<div class="row" style="margin:6px 0"><select id="stem" aria-label="本小节物理轨道"></select><input id="name" maxlength="50" aria-label="本小节音色" placeholder="具体音色"></div>
+<div class="row" style="margin:6px 0"><select id="stem" aria-label="本小节使用的音轨"></select><input id="name" maxlength="50" aria-label="本小节音色" placeholder="具体音色"></div>
 <p id="reason"></p><label for="note">本小节备注</label>
 <textarea id="note" rows="2" placeholder="记录漏音、切分或换轨的原因…"></textarea>
 <hr><div class="spread"><b id="edits">修改记录</b><button class="mini" id="nextEdit">下一处 ›</button></div><div id="mininav"></div>
-<details><summary>查看空小节与接奏</summary><div id="holes" class="row" style="margin-top:8px"></div></details>
+<details><summary>查看空小节和声部交接</summary><div id="holes" class="row" style="margin-top:8px"></div></details>
 </aside>
 </div>
 <details id="guide"><summary>操作说明与保存位置</summary>
-<p>在「工程参考」里点击波形加点，拖动移动，右键或选中后按 Delete 删除。按住 Alt 可临时关闭吸附。要跨小节移动，可拖到另一行。先选音头再点「标记长音」，在任意后续位置单击设尾点。尾点不额外发声。</p>
-<p>点击小节编号定位和试听。空格播放或暂停，左右键切换小节。播放时按 T 在当前吸附网格打点，选自由可记录实际时间。Ctrl / ⌘ + Z 撤销，Ctrl / ⌘ + Shift + Z 重做。调整音色后选择「按标注」听该小节的物理分轨，分轨可能包含其他乐器。</p>
-<p>修改自动保存在本机的当前工程。初始点只读，撤销与重做保留到页面关闭。模型仅返回候选，点「采纳建议」后才保存。未保存改动可导出备份。变更参考不会自动改写已有谱面。已开写任务沿用当时快照，返修时可以选用新参考。</p>
-<p>模型按选区分批复听，每次最多 16 小节。实际发送所选声轨的波形、频谱、现有点、声部、小节备注与要求，勾选音频时也会发送片段。音频中的其他乐器可能串入分轨。「按标注」随小节换轨。只在自己的工程中导入匹配的 JSON。</p>
+<p>在波形界面点击添加采音点，拖动可跨行移动，按住 Alt 暂停吸附。右键或选中后按 Delete 删除。要标长音，先选起点，再点「标记长音」，最后点后方的结束位置。</p>
+<p>点小节编号试听，空格播放或暂停，方向键左右切换小节。播放时按 T 打点，选「自由」可记录实际时间。Ctrl / ⌘ + Z 撤销，加 Shift 重做。「按标注」会播放该小节指定的音轨。</p>
+<p>修改将自动保存到本机工程。</p>
 </details></div></main><div id="msg" hidden role="status"></div><script type="module" src="/onsets.js"></script></html>

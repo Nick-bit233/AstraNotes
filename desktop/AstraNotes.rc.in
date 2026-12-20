@@ -1,0 +1,33 @@
+#include <winver.h>
+
+101 ICON "@CMAKE_CURRENT_SOURCE_DIR@/AstraNotes.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @ASTRA_NUMERIC_VERSION@
+ PRODUCTVERSION @ASTRA_NUMERIC_VERSION@
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS @ASTRA_FILE_FLAGS@
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "AstraNotes contributors\0"
+            VALUE "FileDescription", "AstraNotes - Simai Chart Workbench\0"
+            VALUE "FileVersion", "@ASTRA_VERSION@\0"
+            VALUE "InternalName", "AstraNotes\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 AstraNotes contributors\0"
+            VALUE "OriginalFilename", "AstraNotes.exe\0"
+            VALUE "ProductName", "AstraNotes\0"
+            VALUE "ProductVersion", "@ASTRA_VERSION@\0"
+            VALUE "Comments", "@ASTRA_BUILD@\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

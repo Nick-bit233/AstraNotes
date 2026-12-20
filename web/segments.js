@@ -16,10 +16,10 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
     '<input id="sgLevel" maxlength="5" aria-label="等级" placeholder="如 13+">'+
     '<select id="sgOrder" aria-label="排序"><option value="relevance">按相关性</option><option value="random">随机参考</option></select>'+
     '<button type="button" class="primary" id="sgGo">查询</button><button type="button" class="secondary" id="sgReset">清空</button></div>'+
-    '<div class="kbRow kbFilters"><select id="sgTag" aria-label="添加配置标签"></select>'+
+    '<div class="kbRow kbFilters"><select id="sgTag" aria-label="添加手法标签"></select>'+
     '<input id="sgShape" aria-label="Simai 路径" placeholder="路径或组合，如 1V35、pp、- p、- * -">'+
     '<div class="kbRow" id="sgQuick"></div></div>'+
-    '<div class="kbRow"><label class="sgWhole"><input type="checkbox" id="sgWhole"> 仅完整路径</label><label id="sgWeakLabel" class="sgWhole" hidden><input type="checkbox" id="sgWeak"> 含仅启动拍异键的弱候选</label><div class="kbRow" id="sgSelected"></div></div><div id="sgStatus" role="status"></div>'+
+    '<div class="kbRow"><label class="sgWhole"><input type="checkbox" id="sgWhole"> 仅完整路径</label><label id="sgWeakLabel" class="sgWhole" hidden><input type="checkbox" id="sgWeak"> 显示仅在Silde启动拍出现其他同时处理Note的结果</label><div class="kbRow" id="sgSelected"></div></div><div id="sgStatus" role="status"></div>'+
     '<div class="kbSplit"><section><div id="sgPager" class="kbRow"></div><div id="sgList"></div></section>'+
     '<section id="sgDetail"></section></div>'
   let tags=['一笔画'],index=null,ticket=0,detail=0,seed=null,present=false,guideTicket=0
@@ -43,9 +43,9 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
   function selected(){
     const box=$('sgSelected')
     $('sgWeakLabel').hidden=!tags.includes('错位')
-    box.replaceChildren(el('small',tags.length?'共同事件':'不限标签'))
+    box.replaceChildren(el('small',tags.length?'同一处出现':'不限标签'))
     for(const t of tags)box.append(button(t+' ×',()=>{tags=tags.filter(x=>x!==t);selected();search()},'kbOn'))
-    box.append(el('small','最多 4 个标签 · 同一事件需有各项证据 · 路径可留空'))
+    box.append(el('small','最大标签数：4'))
   }
   async function init(){
     index=await call('segment_info')
@@ -58,7 +58,7 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
     for(const k of ['配置','属性','名誉']){
       const opt=el('optgroup');opt.label=k
       for(const item of index.labels.filter(x=>x.kind===k)){
-        const option=new Option(item.tag+' · '+(item.n?num(item.n):'暂无自动证据'),item.tag)
+        const option=new Option(item.tag+' · '+(item.n?num(item.n):'暂未识别到匹配片段'),item.tag)
         option.title=[item.alias,item.note].filter(Boolean).join(' · ');opt.append(option)
       }
       list.append(opt)
@@ -66,7 +66,7 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
     list.onchange=()=>{
       const t=list.value;list.value=''
       if(!t||tags.includes(t))return
-      if(tags.length>=4)return status('最多查询 4 个配置标签')
+      if(tags.length>=4)return status('最大标签数：4')
       tags.push(t);selected();search()
     }
     for(const s of ['-','^','>','<','v','V','p','q','pp','qq','s','z','w','连接','分支','同押','接续']){
@@ -89,7 +89,7 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
       const r=await call('shapes',{shape})
       if(!valid()||seq!==guideTicket)return
       const top=el('div','','kbRow')
-      top.append(el('strong','Simai 路径图鉴'),el('small','单形按路径计数，组合按出现次数计数'),el('div','','fill'),link(r.reference,'Simai 语法'))
+      top.append(el('strong','Simai 路径图鉴'),el('div','','fill'),link(r.reference,'Simai 语法'))
       if(shape)top.append(button('全部形状',()=>showGuide(),'secondary'))
       const cards=el('div','','sgCards')
       for(const x of r.shapes){
@@ -149,7 +149,7 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
       if(r.geometry.length)why.append(curve(r.geometry))
       why.append(el('strong',(r.match.range||[when(row.start),when(row.end)]).join(' – ')+'　'+(row.path||row.tag)),
         el('p',row.why),el('small',[...new Set([...row.tags,...r.tags])].join(' · ')||'单条路径参考'))
-      if(r.geometry.length)why.append(el('p','实线为所示起星组轨迹，圆点为起点。','kbCaption'))
+      if(r.geometry.length)why.append(el('p','⚪：起点，-：路径轨迹','kbCaption'))
       if(row.combination)why.append(el('p','组合　'+row.combination))
       box.append(why)
       if(r.overlaps?.length){
@@ -160,16 +160,16 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
       }
       const bar=el('div','','kbRow kbBar'),time=el('input')
       time.value=r.position||r.at;time.setAttribute('aria-label','转录谱位置')
-      const pin=button('固定参考',async()=>{
-        try{const x=await call('pin',req);if(valid()){pins(x.pins);status('已固定参考。开启参考学习后，规划阶段可见。')}}catch(e){err(e)}
+      const pin=button('设为工程参考',async()=>{
+        try{const x=await call('pin',req);if(valid()){pins(x.pins);status('已设置参考片段。注意：需要启用参考谱工程以让模型接收参考片段')}}catch(e){err(e)}
       },'primary')
       pin.id='sgPin'
       bar.append(time,button('定位',()=>open(row,time.value),'secondary'),
-        button('回到命中',()=>open(row),'secondary'),el('div','','fill'),pin)
-      box.append(bar,el('small','转录谱 · 未校准录音 · 每次显示至多 16 个事件，蓝线只连接滑行首尾'),timingDiagram(r,el))
+        button('返回匹配片段',()=>open(row),'secondary'),el('div','','fill'),pin)
+      box.append(bar,timingDiagram(r,el))
       const table=el('table');table.className='sgTable'
       const header=el('tr')
-      for(const title of ['小节:拍','累计拍','行:列','Simai 原格','动作','启动 / 结束'])header.append(el('th',title))
+      for(const title of ['小节:拍','累计拍','行:列','原谱中的 Simai 记法','动作','启动 / 结束'])header.append(el('th',title))
       table.append(header)
       for(const x of r.events){
         const tr=el('tr');if(x.t>=row.start&&x.t<=row.end)tr.className='hit'
@@ -195,7 +195,7 @@ export function mountSegments({$,host,call,el,button,pins,when,link,timingDiagra
       const back=button('上一页',()=>search(offset-12)),next=button('下一页',()=>search(offset+12))
       back.disabled=!offset;next.disabled=offset+12>=r.total
       pager.append(el('strong',num(r.total)+' 条'),el('div','','fill'),back,el('small',Math.floor(offset/12)+1+' / '+Math.max(1,Math.ceil(r.total/12))),next)
-      status(r.results.length?'':'当前组合暂无自动证据。请尝试减少标签，或只输入路径符号。')
+      status(r.results.length?'':'没有找到同时符合这些条件的片段。试试减少搜索条件。')
       for(const x of r.results){
         const b=button('',()=>{
           list.querySelector('.active')?.classList.remove('active');b.classList.add('active');open(x)

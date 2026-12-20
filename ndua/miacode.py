@@ -1,6 +1,7 @@
-"""MiaCode 2.0.1 CLI adapter. All public times are in the song's clock."""
+"""MiaCode CLI adapter. All public times are in the song's clock."""
 
 import argparse
+from fractions import Fraction
 import json
 import math
 import os
@@ -13,17 +14,34 @@ import threading
 import time
 import uuid
 
+from desktop_setup import locate_mia
 from . import chart, turns
 
-EXE = Path(os.getenv('NDUA_MIACODE', chart.TOOLS / 'MiaCode_2.0.1_win_x64' / 'app' / 'MiaCode.exe'))
+_installation = locate_mia(os.getenv('NDUA_MIACODE'), home=chart.TOOLS)
+EXE = Path(_installation.get('exe') or os.getenv('NDUA_MIACODE') or chart.TOOLS/'MiaCode/app/MiaCode.exe')
+SFX = Path(_installation.get('sound') or EXE.parent.parent/'assets/SFX')
 FPS, SIZE = 30, 640
 VERSION = 1
 gate = threading.Lock()
 DIFFICULTIES = ('Easy', 'Basic', 'Advanced', 'Expert', 'Master', 'Re:Master', 'Original')
 
 
+def missing_tools():
+    return ([] if EXE.is_file() else ['MiaCode']) + [
+        name for name in ('ffmpeg', 'ffprobe') if not shutil.which(name)]
+
+
 def available():
-    return EXE.is_file() and all(shutil.which(cmd) for cmd in ('ffmpeg', 'ffprobe'))
+    return not missing_tools()
+
+
+def qt_path(tool):
+    # A portable release carries Qt for its own tools. A newer editor may use
+    # incompatible Qt libraries, so use its runtime only as a fallback.
+    for directory in (tool.resolve().parent, Path(__file__).resolve().parents[1], EXE.resolve().parent):
+        if (directory / 'Qt6Core.dll').is_file():
+            return str(directory) + os.pathsep + os.getenv('PATH', '')
+    return os.getenv('PATH', '')
 
 
 def run(cmd, cwd, timeout=40):
@@ -68,15 +86,17 @@ def validate(path, frames):
     streams = json.loads(data)['streams']
     video = next((s for s in streams if s['codec_type'] == 'video'), {})
     sound = next((s for s in streams if s['codec_type'] == 'audio'), {})
-    if (
-        video.get('codec_name') != 'h264'
-        or video.get('avg_frame_rate') != f'{FPS}/1'
-        or (video.get('width'), video.get('height')) != (SIZE, SIZE)
-        or int(video.get('nb_frames', 0)) != frames
-        or sound.get('codec_name') != 'aac'
-        or abs(float(sound.get('duration', 0)) - frames / FPS) > 0.08
-    ):
-        raise ValueError('MiaCode 产物帧数、格式或音轨异常。已拒绝发布，请核对版本。')
+    try:
+        if (video.get('codec_name') == 'h264'
+                and Fraction(video['avg_frame_rate']) == FPS
+                and (video.get('width'), video.get('height')) == (SIZE, SIZE)
+                and int(video['nb_frames']) == frames
+                and sound.get('codec_name') == 'aac'
+                and abs(float(sound['duration']) - frames / FPS) <= 0.08):
+            return
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    raise ValueError('导出的视频格式或时长不符，无法对齐谱面。请检查 MiaCode 的视频导出功能和 FFprobe。')
 
 
 def snippet(raw, state, anchor, slot=None):
@@ -134,9 +154,12 @@ def render_source(folder, work, text, slot, start, count):
         work,
         timeout=max(150, int(count / FPS) + 60),
     ).decode('utf8', 'replace')
-    n = re.search(r'(?m)^noteCount=(\d+)', data)
-    if not n or int(n[1]) < 1 or 'skinLoaded=1' not in data:
-        raise ValueError('MiaCode 未加载音符或皮肤，未返回空白预览')
+    n = re.search(r'(?im)^\s*noteCount\s*[:=]\s*(\d+)', data)
+    skin = re.search(r'(?im)^\s*skinLoaded\s*[:=]\s*(\w+)', data)
+    if not n or not skin or not (work / 'source.mp4').is_file():
+        raise ValueError('无法确认视频导出结果。请检查所选 MiaCode 是否支持 --export-video。')
+    if int(n[1]) < 1 or skin[1].lower() not in ('1', 'true'):
+        raise ValueError('预览中缺少音符或皮肤。请检查谱面内容和 MiaCode 的皮肤目录。')
     lead = 2 * FPS if start == 0 else 3 * FPS // 2
     validate(work / 'source.mp4', count + lead)
     return dict(start=start, count=count, lead=lead, notes=int(n[1]))
@@ -235,8 +258,8 @@ def preview(
     folder, meta, state, kind, at, seconds=4, raw='', anchor=0, *, prewarm=False, slot=None
 ):
     start_clock = time.perf_counter()
-    if not available():
-        raise ValueError('缺少 MiaCode 2.0.1、FFmpeg 或 FFprobe，参见设置')
+    if missing := missing_tools():
+        raise ValueError(f'取帧和片段预览缺少 {"、".join(missing)}。请在桌面版标题栏右键选择「检查安装与依赖」。')
     at = float(at)
     if kind not in ('frame', 'clip') or not 0 <= at < meta['duration']:
         raise ValueError('请指定曲内时间与 frame / clip')

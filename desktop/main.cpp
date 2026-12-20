@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QPointer>
@@ -17,6 +18,7 @@
 #include <QUrl>
 #include <QWidget>
 #include "stage.h"
+#include "setup.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -36,48 +38,39 @@ static void fail(const QString &reason) {
     std::exit(1);
 }
 
-static void setupMedia() {
+static void setupMedia(const QJsonObject &info) {
+    const auto install=info["mia"].toObject();
+    const auto exe=install["exe"].toString();
+#ifdef ASTRA_LOCAL_BASS
     const auto bin=QCoreApplication::applicationDirPath();
-    QFile saved(bin+"/miacode.path");
-    if (saved.exists() && !saved.open(QIODevice::ReadOnly)) fail("无法读取 MiaCode 路径文件");
-    QStringList roots{qEnvironmentVariable("NDUA_MIACODE"),
-                      saved.isOpen()?QString::fromUtf8(saved.readAll()).trimmed():QString(),
-                      home+"/MiaCode/app/MiaCode.exe"};
-    saved.close();
-    auto resolve=[](QString path) {
-        if (path.isEmpty()) return QString();
-        auto dir=QFileInfo(path).absoluteDir();
-        if (dir.exists("app/MiaCode.exe")) dir.cd("app");
-        if (!dir.exists("MiaCode.exe") || !dir.exists("bassmix.dll") ||
-            !dir.exists("../assets/skin/skinDX/tap.png")) return QString();
-        return dir.absolutePath();
-    };
-    QString mia;
-    for (const auto &path:roots) if (!(mia=resolve(path)).isEmpty()) break;
-    if (mia.isEmpty() && !testing) {
-        mia=resolve(QFileDialog::getOpenFileName(nullptr,"请选择已解压的 MiaCode 2.0.1 x64 主程序",{},
-                                                "MiaCode (MiaCode.exe)"));
-        if (!mia.isEmpty() && saved.open(QIODevice::WriteOnly|QIODevice::Truncate))
-            saved.write((mia+"/MiaCode.exe").toUtf8());
-    }
-    if (mia.isEmpty()) fail("需要 MiaCode 2.0.1 Windows x64 及其完整 assets 目录。");
-    // Runtime libraries belong to the user's own installation, outside the archive.
+    const auto mia=QFileInfo(exe).absolutePath();
     for (auto name:{"bass.dll","bassmix.dll","bass_fx.dll","bassopus.dll","bassflac.dll","bass_aac.dll"}) {
         const auto dest=bin+"/"+name;
         if (!QFile::exists(dest) && !QFile::copy(mia+"/"+name,dest))
             fail("无法从本机 MiaCode 加载音频库。请把工作台解压到可写目录。");
     }
-    assets=QDir::cleanPath(mia+"/../assets");
-    qputenv("NDUA_MIACODE",(mia+"/MiaCode.exe").toUtf8());
-    qputenv("PATH", (home+"/ffmpeg/bin;"+qEnvironmentVariable("PATH")+";"+mia+"/ffmpeg").toUtf8());
+#endif
+    assets=QDir::fromNativeSeparators(install["assets"].toString());
+    // The Windows CRT reads narrow environment strings in the current code page.
+    // Keep the original UTF-16 paths for both Qt and child processes.
+    _wputenv_s(L"NDUA_MIACODE",exe.toStdWString().c_str());
+    _wputenv_s(L"MIACODE_PREVIEW_SFX_DIR",install["sound"].toString().toStdWString().c_str());
+    _wputenv_s(L"ASTRA_SKIN",install["skin"].toString().toStdWString().c_str());
+    QStringList dirs;
+    for (auto key:{"ffmpeg","ffprobe"}) {
+        const auto path=info[key].toString();
+        if (!path.isEmpty()) dirs.append(QFileInfo(path).absolutePath());
+    }
+    dirs.removeDuplicates();
+    dirs.append(qEnvironmentVariable("PATH"));
+    _wputenv_s(L"PATH",dirs.join(';').toStdWString().c_str());
 }
 
 static QString launchServer() {
     QTemporaryDir temp;
     if (!temp.isValid()) fail("无法创建工作台通信目录");
     const auto ready=temp.filePath("port");
-    QString python=home+"/runtime/python.exe";
-    if (!QFile::exists(python)) python=home+"/.venv/Scripts/python.exe";
+    const auto python=desktopPython(home);
     QProcess child;
     child.setWorkingDirectory(home);
     child.setProgram(python);
@@ -88,7 +81,7 @@ static QString launchServer() {
     child.setStandardOutputFile(QProcess::nullDevice());
     child.setStandardErrorFile(home+"/desktop-server.log");
     qint64 pid=0;
-    if (!child.startDetached(&pid)) fail("无法启动本地 Python 服务，请检查工作台运行环境。");
+    if (!child.startDetached(&pid)) fail("工作台服务启动失败，请检查「安装与依赖」");
     HANDLE server=OpenProcess(SYNCHRONIZE,FALSE,DWORD(pid));
     for (int i=0; i<450; ++i) {
         if (server && WaitForSingleObject(server,0)==WAIT_OBJECT_0) break;
@@ -108,6 +101,8 @@ static QString launchServer() {
 }
 
 class Host final : public QWidget {
+    static constexpr UINT setupCommand=0x1020;
+    static constexpr UINT aboutCommand=0x1010;
     ComPtr<ICoreWebView2Controller> controller;
     ComPtr<ICoreWebView2> web;
     Stage *stage=nullptr;
@@ -226,11 +221,15 @@ class Host final : public QWidget {
     }
 public:
     Host() {
-        setWindowTitle("AstraNotes · MiaCode");
+        setWindowTitle(QStringLiteral("AstraNotes " ASTRA_VERSION " · MiaCode"));
         resize(1440,900);
         setMinimumSize(960,660);
         setStyleSheet("background:#191827");
-        winId();
+        if (auto menu=GetSystemMenu(HWND(winId()),FALSE)) {
+            AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+            AppendMenuW(menu,MF_STRING,setupCommand,L"检查安装与依赖(&S)");
+            AppendMenuW(menu,MF_STRING,aboutCommand,L"关于 AstraNotes 与许可(&A)");
+        }
         stage=new Stage(windowHandle(),assets,home+"/data");
         auto folder=QDir::toNativeSeparators(home+"/.local/webview-profile");
         if (!QDir().mkpath(folder)) fail("请在可写目录运行工作台");
@@ -240,7 +239,7 @@ public:
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [self](HRESULT status,ICoreWebView2Environment *env) -> HRESULT {
                 if (!self) return S_OK;
-                if (FAILED(status)||!env) fail("WebView2 初始化失败，请检查运行时。");
+                if (FAILED(status)||!env) fail("无法启动 WebView2。请修复或重新安装 Evergreen 运行时后重试。");
                 return env->CreateCoreWebView2Controller(HWND(self->winId()),
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                     [self](HRESULT result,ICoreWebView2Controller *view) -> HRESULT {
@@ -257,6 +256,35 @@ public:
         if (controller) controller->Close();
         delete stage;
     }
+    bool nativeEvent(const QByteArray &type,void *message,qintptr *result) override {
+        auto msg=static_cast<MSG*>(message);
+        if (msg->message==WM_SYSCOMMAND && (msg->wParam & 0xfff0)==setupCommand) {
+            *result=0;
+            QTimer::singleShot(0,this,[this]{checkInstallation(home,false,this);});
+            return true;
+        }
+        if (msg->message==WM_SYSCOMMAND && (msg->wParam & 0xfff0)==aboutCommand) {
+            *result=0;
+            QTimer::singleShot(0,this,[this]{
+                QMessageBox box(this);
+                box.setWindowTitle("关于 AstraNotes");
+                box.setIconPixmap(windowIcon().pixmap(64));
+                box.setText(QStringLiteral("AstraNotes " ASTRA_VERSION " · Windows x64"));
+                box.setInformativeText("© 2026 AstraNotes 贡献者\n"
+                    "桌面发行版包含 MiaCode 2.0.1 代码，按 GPLv3 分发。"
+                    "你可以按该许可修改和再分发本程序。程序不提供担保。\n\n"
+                    "使用 Qt 6.10.2、FFmpeg 7.1.2（LGPL 2.1 或更高版本）和 WebView2。"
+                    "完整声明见 THIRD_PARTY_NOTICES.md，源码见同版本 Release。");
+                QFile license(home+"/LICENSE.txt");
+                if (!license.exists()) license.setFileName(home+"/desktop/LICENSE");
+                if (license.open(QIODevice::ReadOnly))
+                    box.setDetailedText(QString::fromUtf8(license.readAll()));
+                box.exec();
+            });
+            return true;
+        }
+        return QWidget::nativeEvent(type,message,result);
+    }
     void resizeEvent(QResizeEvent *) override {fit();}
     void moveEvent(QMoveEvent *) override {if (controller) controller->NotifyParentWindowPositionChanged();}
 };
@@ -264,19 +292,26 @@ public:
 int main(int argc,char **argv) {
     CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
     QApplication app(argc,argv);
+    app.setApplicationName("AstraNotes");
+    app.setApplicationVersion(ASTRA_VERSION);
+    app.setWindowIcon(QIcon(":/AstraNotes.ico"));
     testing=app.arguments().contains("--smoke");
     home=QCoreApplication::applicationDirPath();
-    if (QFile::exists(home+"/../../desktop_server.py") && !QFile::exists(home+"/desktop_server.py"))
+    if (!QFile::exists(home+"/runtime/python.exe") && QFile::exists(home+"/../../desktop_server.py") && !QFile::exists(home+"/desktop_server.py"))
         home=QDir::cleanPath(home+"/../..");
-    if (!QFile::exists(home+"/desktop_server.py")) fail("缺少 desktop_server.py");
     if (testing && !QFile::exists(home+"/.smoke-workspace")) fail("仅允许在临时测试工程执行自检。");
     if (testing) qInstallMessageHandler([](QtMsgType,const QMessageLogContext&,const QString &str){
         QFile f(home+"/smoke-engine.log");
         if (f.open(QIODevice::Append)) f.write(str.toUtf8()+"\n");
     });
-    setupMedia();
+    const auto info=checkInstallation(home,testing);
+    if (info.isEmpty()) return testing ? 1 : 0;
+    setupMedia(info);
     base=launchServer();
     Host host;
     host.show();
+    if (testing && (host.windowIcon().pixmap(32).isNull() ||
+                    !SendMessageW(HWND(host.winId()),WM_GETICON,ICON_BIG,0)))
+        fail("窗口图标加载失败");
     return app.exec();
 }

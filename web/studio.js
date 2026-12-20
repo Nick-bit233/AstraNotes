@@ -31,7 +31,7 @@ function rememberModel(id=pid){
   sessionStorage.setItem('ndua.model.'+id,JSON.stringify({profile,engine:$('engine').value}))
 }
 let initial=new URLSearchParams(location.search)
-const titles={knowledge:'配置资料库',stem:'音频分轨',hands:'双手模拟',frame:'取当前帧',clip:'渲染片段',review:'审查谱面',rewrite:'生成候选谱',search:'曲库查找',muri:'MiaCode MuriDump 全曲复核',answer:'对话',auto:'对话'}
+const titles={knowledge:'配置资料库',stem:'音频分轨',hands:'双手模拟',frame:'取当前帧',clip:'渲染片段',review:'审查谱面',rewrite:'生成候选谱',search:'曲库查找',muri:'全曲无理检测',answer:'对话',auto:'对话'}
 const stamp=t=>grid.label(t)
 const bars=()=>grid.bars.length
 const bar=t=>grid.bar(t)
@@ -109,7 +109,7 @@ function configure(){
   message.disabled=busy
   $('send').innerHTML=icon(busy?'disc':'send')
   if(!live&&!native){
-    $('notice').textContent='旧版服务仍可查看后台任务。请在任务结束后重启工作台，以使用全曲预览和新版对话。'
+    $('notice').textContent='服务版本不是最新的，请在当前后台任务结束后重启以更新'
     for(const b of document.querySelectorAll('[data-action], #send, #renderMode, .decision button'))b.disabled=true
   }
 }
@@ -267,7 +267,7 @@ async function load(){
     if(typeof turn.at==='number')pinned=turn.at
     if(Array.isArray(turn.selection)){
       try{quotedRange=grid.range(...turn.selection)}
-      catch{toast('原引用范围已不适用于当前谱面，重新发送前请检查。')}
+      catch{toast('谱面已变化。请核对引用范围后重新发送。')}
     }
     chips();watchTurn(turn)
   }
@@ -313,7 +313,7 @@ function panel(){
   $('empty').hidden=view!=='original'||!!m.bga
   $('emptyMessage').textContent='此工程只有音频'
   const score=candidate?'候选谱':'v'+desk.revision
-  $('sourceName').textContent=view==='code'?'Simai · '+score:view==='original'?'原始素材 · 音频时钟':
+  $('sourceName').textContent=view==='code'?'Simai · '+score:view==='original'?'原始素材（跟随音频播放）':
     artifact?shown.label+' · 记录':score+' · '+liveLabel
   $('restore').hidden=!(artifact||candidate)
   $('restore').textContent=artifact?'回到全曲':'返回原谱'
@@ -361,7 +361,7 @@ async function resetRender(){
   }catch(ex){
     charts.delete(key)
     if(key!==loadedKey)return
-    loadedKey='';liveLabel=native?'加载失败 · 点击谱面重试':'解析失败 · 仅音频';toast(ex.message)
+    loadedKey='';liveLabel=native?'加载失败 · 点击谱面重试':'谱面解析失败，仅播放音频';toast(ex.message)
   }
   panel();redraw()
 }
@@ -460,7 +460,7 @@ function welcome(){
 function greet(){
   if(desk.goal||desk.events.length||!$('welcome').hidden)return
   const menu=el('div','','suggest')
-  const items=[['spark','创作完整草稿',()=>$('create').click()],
+  const items=[['spark','生成全曲草稿',()=>$('create').click()],
     ['code','编辑 Simai',()=>$('edit').click()],['movie',m.bga?'查看原始素材':'试听原曲',original]]
   for(const [ico,title,fn] of items){
     const b=button(title,fn,'',ico);b.insertAdjacentHTML('beforeend',icon('arrow'));menu.append(b)
@@ -477,9 +477,9 @@ function userEntry(prompt,revision,cursor,selection){
   return d
 }
 function confirmDecision(id,undo=false){
-  const label=undo?'撤销改稿':'应用改稿'
+  const label=undo?'撤销改稿':'应用候选谱'
   dialog(label,undo?'<p>将恢复应用前的谱面，并保留一条撤销记录。</p>':
-    '<p>将用候选谱替换当前 v'+desk.revision+'。下一次修改前，可以在这条对话中撤销。</p>',label,async()=>{
+    '<p>要用候选谱替换当前版本 v'+desk.revision+' 吗？下一轮修改前，你可以在这条对话里撤销。</p>',label,async()=>{
     await post(undo?'undo-decision':'decision',{candidate:id,apply:!undo})
     location.href='/?id='+pid+'&at='+position
   })
@@ -522,7 +522,7 @@ function display(e){
   a.append(reply)
   if(e.media){
     const r=e.media,box=el('div','','result'),node=el(r.kind==='clip'?'video':'img')
-    const show=()=>present(r,(r.source==='snippet'?'Simai 片段':e.candidate?'候选稿':'v'+e.revision)+' · '+r.difficulty)
+    const show=()=>present(r,(r.source==='snippet'?'Simai 片段':e.candidate?'候选谱':'v'+e.revision)+' · '+r.difficulty)
     node.width=282;node.height=282;node.src=r.url
     if(r.kind==='clip'){
       node.controls=true;node.preload='none';node.playsInline=true
@@ -564,8 +564,8 @@ function display(e){
           if(e.selection&&!e.sketches)try{t=positions(desk.positions,m.duration).resolve(e.selection.start)}catch{}
           chooseScore(e.proposal,t)
         },'secondary'))
-        if(!drafting)row.append(button('应用改稿',()=>confirmDecision(e.proposal),'primary'))
-      }else row.append(el('small','原谱已更新，可保留这份候选稿'))
+        if(!drafting)row.append(button('应用候选谱',()=>confirmDecision(e.proposal),'primary'))
+      }else row.append(el('small','已更新谱面，当前候选仍可另存为新工程'))
       row.append(button('另存为独立工程',()=>decide(e.proposal,false,true)),button('放弃',()=>decide(e.proposal,false)))
     }
     a.append(row)
@@ -604,14 +604,14 @@ async function send(action='auto'){
   if(drawing){
     if(simai)return toast('草图和临时 Simai 不能同时发送，请移除其中一项')
     if(action!=='auto')return toast('请点发送生成候选谱，或先移除草图再使用快捷工具')
-    if(desk.disabled.includes('rewrite')||desk.disabled.includes('muri'))return toast('请在记忆与工具中启用生成候选谱和 MiaCode 无理检测')
+    if(desk.disabled.includes('rewrite')||desk.disabled.includes('muri'))return toast('请打开「记忆与工具」，启用「生成候选谱」和「全曲无理检测」。')
     if($('engine').value!=='llm')return $('models').click()
     if(profile?.vision===false)return toast('所选 Codex 模型不支持图片，请切换模型')
     if(!prompt)prompt='参考草图编写或修改标注范围内的谱面。'
   }
   if(!prompt&&action==='auto'&&!simai)return
   if(simai&&action==='auto')action=/片段|视频|\/clip/.test(prompt)?'clip':'frame'
-  if(candidate&&action==='rewrite')return toast('请先应用候选稿或切回原谱')
+  if(candidate&&action==='rewrite')return toast('请先应用候选谱，或切回原谱。')
   if(!prompt)prompt=titles[action]+(simai?' · 临时 Simai':'')
   if(desk.disabled.includes(action))return toast('请先在记忆与工具中启用该功能')
   if(simai&&action!=='clip'&&action!=='frame'&&action!=='auto')return toast('临时 Simai 仅供取帧和渲染，请先移除后再操作工程')
@@ -660,7 +660,7 @@ async function watchTurn(info){
     if(!info.id)info=await post('turn',info)
     while(info.status==='running'){
       const steps=info.steps
-      if(!cancelling&&!failed)phase.textContent=steps.at(-1)?.label||'已提交，等待读取工程'
+      if(!cancelling&&!failed)phase.textContent=steps.at(-1)?.label||'请求已提交，正在读取工程…'
       const mark=JSON.stringify(steps)
       if(mark!==last){
         const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<64
@@ -683,13 +683,13 @@ async function watchTurn(info){
         if(!stopping&&cancelling)continue
         if(ex.status&&ex.status<500)throw ex
         failed++
-        phase.textContent=cancelling?'连接中断，正在重试停止…':'连接中断，正在重新获取进度…'
+        phase.textContent=cancelling?'连接中断，正在重新发送停止请求…':'连接中断，正在重新获取进度…'
       }finally{clearTimeout(timeout);request=null}
     }
     if(info.status==='failed')throw Error(info.error)
     if(info.status==='cancelled'){
       doing.querySelector('small').textContent='已停止'
-      doing.append(el('p','本轮未写入谱面或对话记录。可以修改消息后重新发送。','hint'))
+      doing.append(el('p','会话未发送，请重试','hint'))
       return
     }
     const event=info.event
@@ -730,9 +730,9 @@ function importProject(existing){
   const chart=existing?'<input type="hidden" name="mode" value="chart">'+
     '<label>谱面文件 · UTF-8<input type="file" name="chart" accept=".txt,.simai"></label>'+
     '<label>或粘贴谱面<textarea name="simai" rows="4" placeholder="(120){4}1,2,3,4,E" maxlength="600000"></textarea></label>'+
-    '<div class="row"><label>难度槽<select name="slot" id="importSlot"><option value="">自动选取 · Master 优先</option></select></label>'+
+    '<div class="row"><label>选择难度<select name="slot" id="importSlot"><option value="">自动选取 · Master 优先</option></select></label>'+
     '<label>首拍偏移（秒）<input name="first" type="number" min="0" step="any" placeholder="默认 0"></label></div>'+
-    '<p>仅导入一个难度。完整文件优先采用谱内的首拍偏移、曲师、谱师与等级。纯正文默认 Master。</p>':''
+    '<p>每个工程仅对应一个难度。将优先使用maidata数据识别。只粘贴Simai正文时，默认为 Master</p>':''
   dialog(existing?'导入 Simai':'新建谱面',music+chart+
     '<label>BGA 视频 · 可选<input name="bga" type="file" accept="video/*,.mkv"></label><label>曲名 · 可选<input name="title" maxlength="100" placeholder="默认采用谱面曲名或音乐文件名"></label><p>素材保存在本机。音频 3 秒至 10 分钟，文件合计上限 1 GiB。</p>',
     '创建工程',async fd=>{
@@ -744,11 +744,11 @@ function importProject(existing){
 $('import').onclick=()=>importProject(false)
 $('fromChart').onclick=()=>importProject(true)
 $('export').onclick=async()=>{
-  if(candidate)return toast('当前正在查看候选谱，请先应用改稿或切回已保存版本')
+  if(candidate)return toast('正在预览候选谱。请先应用候选谱或返回已保存的版本。')
   try{
     const r=await api('/api/project/'+pid+'/export',{state:s,revision:desk.revision})
     dialog('已导出当前谱面','<p id="path"></p><p id="level"></p><a id="zip">下载 Simai ZIP</a>')
-    $('path').textContent=r.path;$('level').textContent='请选择 '+s.difficulty+' 难度。MiaCode MuriDump 静态 '+r.check.muri.static+' 项，动态 '+r.check.muri.dynamic+' 项。'
+    $('path').textContent=r.path;$('level').textContent='已导出 '+s.difficulty+' 谱面。MiaCode 检查结果：静态 '+r.check.muri.static+' 项、动态 '+r.check.muri.dynamic+' 项。'
     $('zip').href='/api/download/'+r.id
     const launch=async target=>{
       try{await api('/api/open/'+r.id+'/'+target,{});$('error').textContent='已请求打开'}
@@ -764,7 +764,7 @@ function scope(quote){
     '<label>定位方式<select id="scopeMode"><option value="bars">小节</option><option value="beat">小节 : 拍</option><option value="combo">Combo</option></select></label>'+
     '<div class="row"><label>起点<input id="a" required></label><label>终点<input id="b" required></label></div>'+
     '<p id="scopeTips"></p><div id="scopePreview"></div><label>/clip 工具长度（拍）<input id="beats" type="number" min=".125" step="any" required></label>'+
-    '<p>每拍为一个四分音符，随谱面变速。仅工具视频限 15 秒，全曲播放不受影响。当前采用 '+desk.positions.source+'。</p>',
+    '<p>每拍为一个四分音符，速度与谱面一致。当前使用 '+desk.positions.source+'。</p>',
     quote?'插入引用':'选中并定位',()=>{
       const r=read()
       range=r;opts.beats=Number($('beats').value)
@@ -802,7 +802,7 @@ function scope(quote){
       a.value=selected?(range.from===0?'曲首':stamp(range.from)):position<s.first?'曲首':stamp(position)
       b.value=selected?stamp(range.to):stamp(Math.min(m.duration,grid.seconds(grid.beat(position)+4)))
     }else [a.value,b.value]=range?[range.start,range.end]:[bar(position),bar(position)]
-    $('scopeTips').textContent=combo?'共 '+total+' 个判定，含首尾。同押逐个计，长按计起点，星头与各轨尾分计。同刻按正文排序，试听保留同拍音符。':beat?'例如 B2:1 到 B3:2.5，包含起点，不含终点。也可填写曲首、曲末。':'共 '+bars()+' 小节，起止小节均包含。'+(!total?' 有效谱面写入后可使用 Combo。':'')
+    $('scopeTips').textContent=combo?'共 '+total+' 个判定，含首尾。同押逐个计，长按计起点，星头与各轨尾分计。同刻按正文排序，试听保留同拍音符。':beat?'例如 B2:1 到 B3:2.5，包含起点，不含终点。也可填写曲首、曲末。':'共 '+bars()+' 小节，起止小节均包含。'+(!total?' 暂无谱面，请先导入或保存谱面':'')
     preview()
   }
   a.oninput=b.oninput=preview
@@ -816,7 +816,7 @@ function scope(quote){
 $('scope').onclick=()=>scope(true)
 $('bar').onclick=()=>scope(false)
 $('paste').onclick=()=>{
-  dialog('预览 Simai 片段','<label>粘贴谱面正文或完整 maidata.txt<textarea id="raw" rows="7" placeholder="(128){4}1,2,3,4,5-1[4:1],,,,E" required maxlength="90000"></textarea></label><label>临时难度槽<select id="simaiSlot"><option value="">使用工程难度</option><option value="1">Easy</option><option value="2">Basic</option><option value="3">Advanced</option><option value="4">Expert</option><option value="5">Master</option><option value="6">Re:Master</option><option value="7">Original</option></select></label><label>正文首拍（歌曲秒数）<input id="anchor" type="number" min="0" step="any" required></label><p>仅用于临时渲染，沿用工程音视频。完整文件使用自身的 first 和上方选中的难度。添加后点击取帧，或输入 /clip 渲染片段。</p>','附在消息中',()=>{
+  dialog('预览 Simai 片段','<label>粘贴谱面正文或完整 maidata.txt<textarea id="raw" rows="7" placeholder="(128){4}1,2,3,4,5-1[4:1],,,,E" required maxlength="90000"></textarea></label><label>本次预览难度<select id="simaiSlot"><option value="">使用工程难度</option><option value="1">Easy</option><option value="2">Basic</option><option value="3">Advanced</option><option value="4">Expert</option><option value="5">Master</option><option value="6">Re:Master</option><option value="7">Original</option></select></label><label>首拍距歌曲开头的时间<input id="anchor" type="number" min="0" step="any" required></label><p>仅用于临时预览，点击「取当前帧」，或输入 /clip 生成视频片段。</p>','附在消息中',()=>{
     simai=$('raw').value.trim();first=Number($('anchor').value);slot=$('simaiSlot').value;chips()
   })
   $('simaiSlot').value=simai?slot:'';$('raw').value=simai;$('anchor').value=simai?first:(pinned??position).toFixed(3);$('anchor').max=m.duration
@@ -825,9 +825,9 @@ $('paste').onclick=()=>{
 
 $('settings').onclick=()=>{
   dialog('工程记忆与工具',
-    '<label>长期编排要求<textarea id="memory" maxlength="2500" placeholder="例如，副歌保留左右交替，难度控制在 Expert…"></textarea></label>'+
-    '<p>按工程保存在本机，模型模式会附带这段记忆和最近六轮对话。整曲自动任务需要写谱、复核、取帧、渲染及无理检测。关闭工具不会中断正在执行的任务，请先暂停。</p><div id="permissions"></div>'+
-    '<p>工具调用完成后，可展开消息下的执行记录查看操作依据、参数与校验结果。</p>','保存设置',async()=>{
+    '<label>此工程的长期prompt<textarea id="memory" maxlength="2500" placeholder="例如，副歌保留左右交替，难度控制在 Expert…"></textarea></label>'+
+    '<p>仅对本工程有效，设置保存在本地</p><div id="permissions"></div>',
+    '保存设置',async()=>{
       const disabled=Object.keys(titles).filter(t=>$('allow-'+t)&&!$('allow-'+t).checked)
       const memory=$('memory').value
       await post('preferences',{disabled,memory})
@@ -842,11 +842,11 @@ $('settings').onclick=()=>{
 }
 $('models').onclick=()=>{
   dialog('选择模型接入方式',
-    '<label>连接方式<select id="connection"><option value="codex">本地 Coding Agent · Codex</option><option value="custom">API · 自定义端点与密钥</option><option value="env">API · 本机环境变量</option></select></label>'+
-    '<p id="provider"></p><div id="custom"><label>Base URL<input id="base" type="url" placeholder="https://…/v1"></label><label>模型 ID<input id="name" maxlength="128" placeholder="模型名称"></label><label>API Key<input id="secret" type="password" autocomplete="off" placeholder="仅保存在服务进程内存中"></label></div>'+
+    '<label>连接方式<select id="connection"><option value="codex">Codex（使用本地软件）</option><option value="custom">API（填写地址和密钥）</option><option value="env">API · 本机环境变量</option></select></label>'+
+    '<p id="provider"></p><div id="custom"><label>Base URL<input id="base" type="url" placeholder="https://…/v1"></label><label>模型 ID<input id="name" maxlength="128" placeholder="模型名称"></label><label>API Key<input id="secret" type="password" autocomplete="off" placeholder="仅在当前服务运行期间保留"></label></div>'+
     '<div id="codexBox"><div class="row"><label>本机可用模型<select id="codexChoice" disabled></select></label><button type="button" class="secondary" id="detect">重新检测</button></div><p id="codexStatus"></p></div>'+
-    '<label><input type="checkbox" id="vision">允许模型查看 MiaCode 渲染帧</label>'+
-    '<p>项目对话会发送消息、谱面正文、记忆和引用。主动附上的草图会随消息发送，需要支持图片输入的模型。上方开关只控制渲染帧。整曲任务另行确认音频、BGA 和回放画面的发送范围。</p>'+
+    '<label><input type="checkbox" id="vision">允许模型查看 MiaCode 谱面帧截图</label>'+
+    '<p>推荐：配置支持图像、音频和视频输入模态的模型</p>'+
     '<p id="connectionInfo"></p>','保存并选用',async()=>{
       const mode=$('connection').value,old=profile
       let next=null
@@ -900,9 +900,9 @@ $('models').onclick=()=>{
   mode.onchange=()=>{
     const via=mode.value==='codex'
     $('custom').hidden=mode.value!=='custom';$('codexBox').hidden=!via
-    $('provider').textContent=via?'复用本机 Codex 的 ChatGPT 登录。推理由云端完成，消耗账户额度。':
+    $('provider').textContent=via?'注意：需要有已登录的 ChatGPT 账号，并可以连接云端。确认后，将消耗已登录账号的额度':
       mode.value==='env'?(setup.ready?setup.provider+' · '+setup.model:'未配置环境变量'):'使用兼容 Chat Completions 的 API。'
-    $('connectionInfo').textContent=via?'每次使用独立、只读的临时会话。AstraNotes 不读取登录凭证。':'自定义连接需单独提供密钥。重启服务后需重新连接。接口可能计费。'
+    $('connectionInfo').textContent=via?'使用此方法时，每次均为临时会话。AstraNotes 不读取输入的登录凭证。':'请填写自己的 API 密钥。可能需要等待服务重新连接，调用接口可能产生费用。'
     if(via&&choice.disabled)discover()
     updateVision()
   }
@@ -921,7 +921,7 @@ function library(){
     if(text.length>600000)throw Error('参考文件过大')
     const all=[...text.matchAll(/^&inote_(\d+)=([\s\S]*?)(?=^&|(?![\s\S]))/gm)].filter(m=>m[2].trim())
     if(!all.length)throw Error('未找到难度段')
-    dialog('选取参考谱段','<label>难度槽<select id="refSlot"></select></label><label>选中希望引用的内容<textarea id="refExcerpt" rows="10" readonly></textarea></label><p>引用选中的 Simai 片段，最多 1,200 字符。未选中时引用开头。选用模型后，这部分内容将随下一条消息发送。</p>','引用选段',()=>{
+    dialog('选取参考谱段','<label>选择难度<select id="refSlot"></select></label><label>选中希望引用的内容<textarea id="refExcerpt" rows="10" readonly></textarea></label><p>请输入要引用的 Simai 片段，最多引用 1,200 个字符</p>','引用选段',()=>{
       const t=$('refExcerpt'),body=t.value.slice(t.selectionStart,t.selectionEnd)||t.value
       reference=title+' · inote_'+$('refSlot').value+'\n'+body.slice(0,1200);chips()
     })
@@ -959,7 +959,7 @@ function library(){
   search();$('query').focus()
 }
 $('library').onclick=library
-$('guide').onclick=()=>dialog('使用指南','<p>连接模型后直接对话，确认候选稿后才会应用。完整草稿可选全自动或逐阶段审核。已有内容将留在原工程。</p><p>空格播放，方向键逐帧。拖选波形选择小节，双击清空。点击拍位选择起止拍或 Combo。</p><p>对话默认不附带播放位置或选区。点击「引用位置」或「引用范围」可将它们单独或一起插入下一条消息。</p><p>B2:1 是第 2 小节第 1 拍。C1 是首个判定。可试用 /frame B2:1、/clip B1:1 8（8 拍）、/hands C1 C16、/stem drums B1:1 B3:1、/review 或 /learn 错位。</p>')
+$('guide').onclick=()=>dialog('使用指南','<p>space：播放<br>←→：逐帧查看<br>在音频波形上拖动以选择小节，双击清空</p><p>「引用位置」：可引用当前播放器上的谱面时间，「引用范围」：可按小节指定一段谱面</p><p>标记说明：<br>B2:1 指第 2 小节第 1 拍。<br>C1 指combo1。<br><br>斜杠指令举例： /frame B2:1、/clip B1:1 8（8 拍）、/hands C1 C16、/stem drums B1:1 B3:1、/review 或 /learn 错位</p>')
 document.addEventListener('keydown',e=>{
   if(modal.open||!s||/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName))return
   if(e.key==='?')$('guide').click()

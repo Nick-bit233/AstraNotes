@@ -53,7 +53,12 @@ def install(args):
                 or '\\' in name
             ):
                 raise ValueError('无效依赖路径')
-            targets.append((SOURCE_URL + name, LOCAL / 'miacode' / name))
+            target = LOCAL / 'miacode' / name
+            bundled = LOCAL / 'desktop-sdk/MiaCode-2.0.1' / name
+            if bundled.is_file() and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(bundled, target)
+            targets.append((SOURCE_URL + name, target))
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(fetch, targets))
     if args.qt:

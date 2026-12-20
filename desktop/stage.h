@@ -7,7 +7,7 @@
 #include <functional>
 #include <memory>
 
-class BassPreviewAudioBackend;
+class StageAudio;
 class PreviewRuntime;
 class PreviewQuickSceneRoot;
 class QMediaPlayer;
@@ -34,12 +34,12 @@ private:
     QString projects_, project_, session_;
     PreviewRuntime *runtime_;
     PreviewQuickSceneRoot *scene_;
-    std::unique_ptr<BassPreviewAudioBackend> audio_;
+    std::unique_ptr<StageAudio> audio_;
     QMediaPlayer *movie_;
     QVideoSink *frames_;
     QTimer ticker_;
     QElapsedTimer clock_, notify_;
     double start_=0, time_=0, duration_=0, rate_=1;
     bool sound_=true, playing_=false, ready_=false;
-    quint64 sequence_=0, frameSerial_=0;
+    quint64 frameSerial_=0;
 };

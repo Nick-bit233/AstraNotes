@@ -236,7 +236,7 @@ def register(app, project, write_state, project_lock, data_root):
     def preview_sound(name):
         if name not in timeline.SOUNDS:
             abort(404)
-        path = miacode.EXE.parent.parent / 'assets' / 'SFX' / (name + '.wav')
+        path = miacode.SFX / (name + '.wav')
         if not path.is_file():
             abort(404)
         return send_file(path, mimetype='audio/wav')
@@ -288,7 +288,7 @@ def register(app, project, write_state, project_lock, data_root):
             nativePreview=app.config.get('NATIVE_PREVIEW', False),
             timelineAvailable=timeline.EXE.is_file() or chart.muri_available(),
             sounds=[name for name in timeline.SOUNDS
-                    if (miacode.EXE.parent.parent / 'assets' / 'SFX' / (name + '.wav')).is_file()],
+                    if (miacode.SFX / (name + '.wav')).is_file()],
             stemAvailable=stems.available(),
             lyricsAvailable=lyrics.available(),
             segmentAvailable=segments.available(folder.parent/'knowledge'),

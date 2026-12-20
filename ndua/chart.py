@@ -356,7 +356,7 @@ def native_analysis(text, first, *, markers=False):
         k: v for k, v in os.environ.items()
         if not any(word in k.upper() for word in ('API_KEY', 'AUTH_TOKEN', 'PASSWORD', 'SECRET'))
     }
-    env['PATH'] = str(miacode.EXE.resolve().parent) + os.pathsep + env.get('PATH', '')
+    env['PATH'] = miacode.qt_path(MURI)
     if markers:
         args.append('--with-markers')
     with tempfile.TemporaryDirectory() as tmp:
@@ -399,7 +399,7 @@ def muri(state, duration, *, markers=None):
     ]
     count = result['summary']['note_count']
     return dict(
-        backend='MiaCode 2.0.1 · MuriDump',
+        backend='MiaCode · MuriDump',
         static=static,
         dynamic=len(entries) - static,
         objects=count,

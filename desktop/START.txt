@@ -1,0 +1,23 @@
+AstraNotes  ·  Windows x64 免安装版
+
+1. 将整个 ZIP 解压到可写的新目录。保留所有子目录，不要直接从 ZIP 中运行。
+2. 双击 AstraNotes.exe。首次启动会列出需要安装的项目。安装后点「重新检测」。
+   完整解压 MiaCode Windows x64，包括 ZIP 内的 7z 文件，保留 assets 目录。
+   https://github.com/Team-MiaCode/MiaCode/releases/latest
+3. 点「选择程序」，选取根目录或 app 目录中的 MiaCode.exe。
+   若提示缺少 WebView2，请安装 Microsoft Edge WebView2 Evergreen 运行时。
+   https://developer.microsoft.com/microsoft-edge/webview2/
+4. 点击「新建谱面」导入本地音频。需要 AI 创作时，在「模型接入」配置自己的服务。
+
+包内已有 Python、Qt 和谱面检查器。导入音频需要 FFmpeg，可使用 MiaCode 自带的版本。
+视频取帧和片段预览还需 FFprobe 和支持命令行视频导出的 MiaCode。
+可将 ffmpeg.exe 和 ffprobe.exe 放入 ffmpeg\bin，或在引导中选择包含它们的目录。
+使用外部模型时，请留意将发送给所选服务的谱面和素材。
+
+工程保存在 data，导出保存在 exports。升级前请关闭工作台并备份这两个目录。
+需要修改路径时，右键标题栏选「检查安装与依赖」，保存后重启。也可用 --setup 启动。
+启动失败可查看 desktop-server.log。请勿公开已使用过的工作目录或含密钥的文件。
+
+右键单击标题栏可查看「关于 AstraNotes 与许可」。版本号见 VERSION。
+桌面版按 GPLv3 分发，不提供担保。许可见 LICENSE.txt 和 THIRD_PARTY_NOTICES.md。
+对应源码与使用文档见 https://github.com/Nick-bit233/AstraNotes/releases

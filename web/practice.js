@@ -67,7 +67,7 @@ export function practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,sta
   }
   $('sources').onclick=()=>{
     stop()
-    dialog('分轨试听 · HDemucs',header()+'<p>播放器可自由拖动，默认播放至曲末。点击「从起点试听」按上方范围播放。</p><div class="row" id="channels"></div><div class="labAudio" id="listenBox"></div><p id="stemInfo"></p>')
+    dialog('分轨试听 · HDemucs',header()+'<div class="row" id="channels"></div><div class="labAudio" id="listenBox"></div><p id="stemInfo"></p>')
     const range=controls(true),audio=player($('listenBox'),range,true)
     const names={mix:'原曲',vocals:'人声',drums:'鼓',bass:'贝斯',other:'其他伴奏'}
     let last='mix'
@@ -100,12 +100,12 @@ export function practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,sta
       },'primary')
       start.id='splitTrack'
       $('buttons').append(start)
-      if(!desk.stemAvailable){info.textContent='尚未配置 HDemucs 模型或分轨环境。';start.disabled=true}
+      if(!desk.stemAvailable){info.textContent='请按「检查安装与依赖」中的分轨说明安装 HDemucs 和所需环境。';start.disabled=true}
     }else $('stemInfo').textContent='分轨已就绪 · 切换声部保留播放位置'
   }
   $('motion').onclick=()=>{
     stop()
-    dialog('双手模拟 · 只读','<div class="motionControls">'+header()+'<div class="row calc"><label>模拟方式<select id="handEngine"><option value="maiplay">MaiPlay · 整谱回放判定</option><option value="estimate">起手估算 · 指定手位</option></select></label><button id="simulate" type="button" class="primary">推演</button></div></div>'+
+    dialog('双手模拟 · 只读','<div class="motionControls">'+header()+'<div class="row calc"><label>模拟方式<select id="handEngine"><option value="maiplay">MaiPlay · 整谱回放判定</option><option value="estimate">起手估算 · 指定手位</option></select></label><button id="simulate" type="button" class="primary">开始模拟</button></div></div>'+
       '<div id="estimateOptions" class="row"><label>左手起点<input id="startL" value="7" maxlength="2"></label><label>右手起点<input id="startR" value="2" maxlength="2"></label><label>参考手速 · 半径/秒<input id="motionSpeed" type="number" value="12" min="0.1" max="200" step=".5"></label></div>'+
       '<p id="motionGuide"></p><div id="motionResults"></div>')
     const read=controls()
@@ -119,7 +119,7 @@ export function practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,sta
       $('estimateOptions').style.display=estimate?'':'none'
       $('motionGuide').textContent=(req.simai?'临时 Simai':req.candidate?'候选谱':'工程 v'+desk.revision)+' · '+
         (!desk.maiPlayAvailable?'未安装 MaiPlay。':'')+
-        (estimate?'起手可填 1–8、A1、B2、C 等。掌面覆盖和共轨可能被高估。':'根据整谱前后文分手，选区保留跨入动作。求解结果仅供试打参考。')
+        (estimate?'可选填写起手位置，如 1–8、A1、B2、C 等。':'根据上下文渲染指定片段的手顺模拟，仅供参考')
     }
     engine.onchange()
     const start=$('simulate')
@@ -129,23 +129,23 @@ export function practice({$,desk,pid,dialog,modal,button,el,post,stop,locate,sta
         const node=$('motionResults')
         current?.pause()
         start.disabled=engine.disabled=true;$('error').textContent=''
-        node.textContent=engine.value==='maiplay'?'MaiPlay 正在求解整谱并逐音回放…':'正在解析和估算起手…'
+        node.textContent=engine.value==='maiplay'?'MaiPlay 正在计算全曲手顺并回放每个音符…':'正在解析和估算起手…'
         const options=engine.value==='estimate'?{left:$('startL').value.trim(),right:$('startR').value.trim(),speed:$('motionSpeed').valueAsNumber}:{}
         const sim=await post('hands',{...req,from:a,to:b,engine:engine.value,...options})
         if(!node.isConnected)return
         node.replaceChildren()
-        const flags={busy:'双手占用',initial:'起手偏差',reach:'移手偏快',trace:'滑行偏快',gap:'分配缺口',miss:'Miss',good:'Good',great:'Great',perfect:'Perfect',collision:'双手碰撞',overspeed:'超速'}
+        const flags={busy:'双手占用',initial:'起手偏差',reach:'移手偏快',trace:'滑行偏快',gap:'未分配手的音符',miss:'Miss',good:'Good',great:'Great',perfect:'Perfect',collision:'双手碰撞',overspeed:'超速'}
         const rows=sim.rows
         const legend=el('div','','row motionLegend')
         legend.append(el('b',sim.backend))
         if(sim.fullChart){
           const f=sim.fullChart,g=sim.windowGrades,total=Object.values(g).reduce((x,y)=>x+y,0)
-          node.append(el('p','整谱 · '+(f.isSolved?'已解':'未解')+'　DX '+f.dxScore+' / '+(3*f.notes)+'　缺口 '+f.gaps+'　碰撞 '+f.collisions+'　超速 '+f.speedLimitViolations+'　平面交叉 '+f.projectedCrossingCount))
+          node.append(el('p','整谱 · '+(f.isSolved?'已找到手顺':'未找到完整手顺')+'　DX '+f.dxScore+' / '+(3*f.notes)+'　缺口 '+f.gaps+'　碰撞 '+f.collisions+'　超速 '+f.speedLimitViolations+'　平面交叉 '+f.projectedCrossingCount))
           legend.append(el('span','选区 · '+(total?'Critical Perfect '+(g['Critical Perfect']||0)+' / '+total:'无动作')))
         }
         for(const [k,name] of [['L','左手'],['R','右手']])legend.append(el('b',name+' '+sim.occupiedSeconds[k].toFixed(3)+' s',k))
         const risks=Object.entries(sim.flags).map(([f,n])=>(flags[f]||f)+' '+n).join(' · ')
-        legend.append(el('span',sim.count+' 条记录'),el('span',risks||'选区无风险提示',risks?'warn':''))
+        legend.append(el('span',sim.count+' 条记录'),el('span',risks||'模拟未发现明显风险',risks?'warn':''))
         node.append(legend)
         const main=el('div','','motionBody'),canvas=el('canvas')
         canvas.width=640;canvas.height=640

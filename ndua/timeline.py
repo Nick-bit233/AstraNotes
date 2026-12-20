@@ -21,7 +21,7 @@ def build(text, first):
         return from_dump(text, first)
     env = {k: v for k, v in os.environ.items()
            if not any(key in k.upper() for key in ('API_KEY', 'AUTH_TOKEN', 'PASSWORD', 'SECRET'))}
-    env['PATH'] = str(miacode.EXE.resolve().parent) + os.pathsep + env.get('PATH', '')
+    env['PATH'] = miacode.qt_path(EXE)
     with tempfile.TemporaryDirectory() as tmp:
         proc = subprocess.run(
             [str(EXE.resolve()), str(float(first))], cwd=tmp, env=env, timeout=20,

@@ -68,7 +68,8 @@ def verify():
             p.screenshot(path=shots/'welcome.png')
             assert not p.locator('button:text("对话改谱")').count()
             p.click('#startDraft')
-            p.wait_for_selector('#heading:text("创作完整草稿")')
+            p.wait_for_selector('#heading:text("生成全曲草稿")')
+            assert p.inner_text('#modal strong') == '关闭软件窗口不会终止任务'
             p.fill('#brief','临时目标')
             p.click('#buttons .primary')
             p.select_option('#connection','env')
@@ -146,10 +147,11 @@ def verify():
             p.wait_for_selector('#sourceName:text("全曲实时")')
             assert initial == calls and calls.count('timeline') == 1 and llm.call_count == 2, calls
             assert not (folder/'renders').exists()
-            p.locator('.decision').get_by_text('应用改稿').click()
+            p.locator('.decision').get_by_text('应用候选谱').click()
+            assert '当前版本 v1' in p.inner_text('#modal')
             p.click('#buttons button:not(.primary)')
             assert storage.required(folder/'project.json')['revision'] == 1
-            p.locator('.decision').get_by_text('应用改稿').click()
+            p.locator('.decision').get_by_text('应用候选谱').click()
             p.click('#buttons .primary')
             p.wait_for_selector('#version:text("v2")')
             assert storage.required(folder/'project.json')['state']['simai'] == SCORE

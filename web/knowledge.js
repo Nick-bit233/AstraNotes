@@ -58,12 +58,12 @@ export function mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toa
   $('knowledge').onclick=async()=>{
     stop()
     dialog('配置资料库','<section id="kb">'+
-      '<div class="kbRow kbHeader"><span id="kbStats">读取本地索引…</span><div class="fill"></div><button type="button" class="secondary" id="kbAudit">观察当前谱</button><button type="button" class="secondary" id="kbBring">导入转录</button><button type="button" class="secondary" id="kbSync">同步目录</button></div>'+
+      '<div class="kbRow kbHeader"><span id="kbStats">读取本地索引…</span><div class="fill"></div><button type="button" class="secondary" id="kbAudit">分析当前谱面</button><button type="button" class="secondary" id="kbBring">导入转录谱</button><button type="button" class="secondary" id="kbSync">同步目录</button></div>'+
       '<div class="kbRow kbFilters"><input id="kbQuery" aria-label="曲名或谱师" placeholder="曲名、别名、曲师或谱师"><select aria-label="资料来源" id="kbSource"><option value="all">全部来源</option><option value="dx">官谱 · DXRating</option><option value="maj">自制 · Majdata</option><option value="local">本地导入</option></select>'+
       '<select id="kbKind" aria-label="谱型"><option value="">全部谱型</option><option value="dx">DX</option><option value="std">STD</option><option value="utage">宴</option></select>'+
       '<select id="kbDiff" aria-label="难度"><option value="">全部难度</option><option value="master" selected>MASTER</option><option value="remaster">Re:MASTER</option><option value="expert">EXPERT</option><option value="advanced">ADVANCED</option><option value="basic">BASIC</option></select>'+
       '<input id="kbLevel" aria-label="等级" placeholder="如 13+" maxlength="5"><button id="kbGo" type="button" class="primary">查询</button></div>'+
-      '<div id="kbTags" class="kbRow"></div><div class="kbRow kbOptions"><label><input type="checkbox" id="kbJoin">多标签同时满足</label><label><input type="checkbox" id="kbCached">只看已读</label><label><input type="checkbox" id="kbNetwork">允许在线查自制标签、读取所选转录</label></div>'+
+      '<div id="kbTags" class="kbRow"></div><div class="kbRow kbOptions"><label><input type="checkbox" id="kbJoin">同时匹配所有标签</label><label><input type="checkbox" id="kbCached">只看已读取的谱面</label><label><input type="checkbox" id="kbNetwork">允许联网查询自制谱标签、下载自制谱和读取谱面转录</label></div>'+
       '<div id="kbConcept"></div><div id="kbNotice" role="status"></div>'+
       '<div class="kbSplit"><section><div class="kbRow" id="kbPager"></div><div id="kbList"></div></section><section id="kbView">选择左侧条目查看来源、位置与动作时间。</section></div>'+
       '<div class="kbRow" id="kbPins"></div><small>Data from DXRating (dxrating.net) · mai-notes 社区转录 · Majdata Net 自制谱。标签由社区提供，定位结果须复核。</small></section>')
@@ -78,7 +78,7 @@ export function mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toa
       for(const p of rows)list.append(button(p.title+' · '+(p.position||when(p.time))+' ×',async()=>{
         try{const r=await call('remove',{pin:p});if(valid())pins(r.pins)}catch(e){report(e)}
       },'secondary'))
-      if(!rows.length)list.append(el('small','固定片段后，在启动窗口开启参考学习。'))
+      if(!rows.length)list.append(el('small','固定参考片段后，在「生成全曲草稿」里选择参考来源。'))
     }
     function chips(){
       const group=$('kbTags');group.replaceChildren()
@@ -122,8 +122,8 @@ export function mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toa
     async function study(s,tag=tags[0]||'',index=0,at=undefined){
       const ticket=++sel
       const box=showInfo(s)
-      if(!s.cached&&!s.player&&!s.majId){box.append(el('p','没有通过身份与物量匹配的转录，仅展示目录信息。'));return}
-      if(!s.cached&&!$('kbNetwork').checked){box.append(el('p','此条目尚未缓存。勾选允许在线读取后，再点选此项。'));return}
+      if(!s.cached&&!s.player&&!s.majId){box.append(el('p','未找到谱面'));return}
+      if(!s.cached&&!$('kbNetwork').checked){box.append(el('p','未找到谱面缓存，请允许在线读取并重试'));return}
       box.append(el('p','用 MiaCode 核对并定位…'))
       try{
         const req={id:s.id,tag,index,at}
@@ -144,8 +144,8 @@ export function mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toa
         }
         const t=el('input');t.value=r.position||r.at;t.title=r.position?'转录谱小节:拍':'旧缓存时间（秒）'
         const go=button('定位',()=>study(s,tag,0,t.value),'secondary')
-        const save=button('固定参考',async()=>{
-          try{const x=await call('pin',req);if(valid()){pins(x.pins);say('已固定到工程。开启参考学习后，规划阶段可见。')}}catch(e){report(e)}
+        const save=button('设为工程参考',async()=>{
+          try{const x=await call('pin',req);if(valid()){pins(x.pins);say('已设置参考片段。注意：需要启用参考谱工程以让模型接收参考片段')}}catch(e){report(e)}
         },'primary')
         save.id='kbPin'
         bar.append(t,go,save);box.append(bar)
@@ -179,7 +179,7 @@ export function mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toa
         const guide=$('kbConcept');guide.replaceChildren()
         for(const x of r.concepts){
           const line=el('div')
-          line.append(el('strong',x.tag+'　'),document.createTextNode(x.observe||x.description||'整谱标签，选择片段进一步判断。'))
+          line.append(el('strong',x.tag+'　'),document.createTextNode(x.observe||x.description||'检测到整谱标签，请打开片段核对具体位置'))
           if(x.caution)line.append(el('small','　'+x.caution))
           guide.append(line)
         }
@@ -206,7 +206,7 @@ export function mountLibrary({$,post,dialog,el,button,desk,modal,stop,locate,toa
     for(const id of ['kbQuery','kbLevel'])$(id).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}}
     for(const id of ['kbSource','kbKind','kbDiff','kbCached'])$(id).onchange=()=>search()
     $('kbJoin').onchange=()=>{if(!$('kbJoin').checked){tags=tags.slice(0,1);chips();search()}}
-    $('kbNetwork').onchange=()=>say('点查询可更新自制标签。点选未缓存的曲目才会读取正文。')
+    $('kbNetwork').onchange=()=>say('点击「查询」更新所有的自制谱标签')
     $('kbSync').onclick=async()=>{
       $('kbSync').disabled=true
       say('正在同步 DXRating 与 mai-notes 目录…')

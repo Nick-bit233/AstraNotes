@@ -1,5 +1,6 @@
 """Local conversion, onset features and constant-tempo grid estimation."""
 import json
+import shutil
 import subprocess
 
 import numpy as np
@@ -12,6 +13,8 @@ MAX_TIME = 600
 
 def ff(*args, timeout=120):
     # Restrict import to standalone local media files.
+    if not shutil.which('ffmpeg'):
+        raise ValueError('找不到 FFmpeg。请在桌面版「检查安装与依赖」中选择它的目录，或将其添加到系统 PATH。')
     p = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-protocol_whitelist', 'file,pipe',
                         *map(str, args)], capture_output=True, timeout=timeout)
     if p.returncode:

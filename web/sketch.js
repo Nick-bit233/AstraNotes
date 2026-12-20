@@ -1,5 +1,5 @@
 // Strokes stay in this tab. Only a confirmed batch is rasterized for the chat turn.
-import {field,lanes} from './timeline.js'
+import {field,lanes} from './field.js'
 
 const size=784
 const palette=[['青蓝','#59ecff'],['粉红','#ff88bc'],['金黄','#ffda65'],['薄荷','#75f6b0'],['白色','#ffffff']]
@@ -82,7 +82,7 @@ const layout=`
       <input type="number" min="1" id="skBar" required>
       <button type="button" id="skNext" aria-label="下一小节">＋</button>
     </div>
-    <div class="skLine"><span>每张覆盖</span>
+    <div class="skLine"><span>草图范围</span>
       <div class="skTabs" id="skSpan" role="group" aria-label="每张覆盖的小节数">
         <button type="button" value="0.5">半小节</button>
         <button type="button" value="1">1 小节</button>
@@ -94,12 +94,12 @@ const layout=`
       <button type="button" value="1">后半</button>
     </div>
     <div id="skRange" role="status"></div>
-    <label for="skNote">本张说明 <small>可选</small></label>
+    <label for="skNote">草图说明 <small>可选</small></label>
     <textarea id="skNote" rows="3" maxlength="500" placeholder="例如，蓝线是右手滑动轨迹，粉点是左手跟鼓点。"></textarea>
     <div class="skTop"><b>本组草图</b><button type="button" id="skRemove">删除本张</button></div>
     <div id="skThumbs"></div>
     <button type="button" id="skAdd" class="secondary">＋ 添加下一张</button>
-    <small>点按或拖动画笔，可自由表示音符和动作。仅修改标注的拍位，终点不含在内。</small>
+    <small>点按或拖动绘制指示</small>
   </section>
 </div>`
 
@@ -167,9 +167,6 @@ export function sketchbook({$,dialog,modal,button,stop,toast,limit,scoreKey,loca
     barInput.max=count
     $('buttons').prepend(button('仅暂存',()=>{
       try{commit(false);modal.close()}catch(ex){$('error').textContent=ex.message}
-    }))
-    $('buttons').prepend(Object.assign(document.createElement('small'),{
-      className:'skPrivacy',textContent:'暂存仅限当前标签页。发送时，草图与说明将传给所选模型。'
     }))
     function select(i){
       pointer=null

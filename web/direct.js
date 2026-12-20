@@ -1,27 +1,27 @@
-const stageName={critique:'独立审谱',understand:'理解素材',plan:'编排规划',rehearse:'对照试写',write:'直写 Simai',inspect:'检查与渲染',review:'段落复核',final:'全曲复核',done:'最终确认'}
+const stageName={critique:'独立检查谱面',understand:'分析音乐和画面',plan:'规划全曲',rehearse:'参照谱例试写',write:'编写 Simai 谱面',inspect:'检查与渲染',review:'检查本段',final:'检查全曲',done:'最终确认'}
 const statusName={running:'创作中',review:'待你审核',paused:'已暂停',stopped:'已结束',complete:'已完成',interrupted:'已中断',pausing:'暂停中'}
-const toolName={knowledge:'查阅配置资料',critique:'独立审谱意见',hands:'双手模拟',stem:'分轨观察',understand:'音乐与画面理解',plan:'整体规划',write:'写入 Simai',render:'MiaCode 预览',check:'检查结果',patch:'修改反馈',accept:'段落确认',finish:'全曲确认',preview:'查看片段',listen:'复听',risk:'风险说明',revisit:'重新创作',human:'你的反馈',read:'读谱',protocol:'重试'}
-stageName.tone='动作构思'
+const toolName={knowledge:'查阅参考谱',critique:'独立审谱意见',hands:'双手模拟',stem:'分析各声部',understand:'分析音乐和画面',plan:'整体规划',write:'写入 Simai',render:'MiaCode 预览',check:'检查结果',patch:'修改反馈',accept:'段落确认',finish:'全曲确认',preview:'查看片段',listen:'复听',risk:'风险说明',revisit:'重新创作',human:'你的反馈',read:'读谱',protocol:'重试'}
+stageName.tone='设计手部动作'
 stageName.design='逐段设计'
-Object.assign(stageName,{select:'选材评审',transfer:'严格迁移',adapt:'变形修改',join:'上下文衔接'})
-Object.assign(toolName,{select:'选材评审',reselect:'重选参考',transfer:'严迁通过',adapt:'变形通过',join:'衔接通过'})
+Object.assign(stageName,{select:'挑选参考片段',transfer:'按参考试写',adapt:'按本曲改写谱面',join:'段落衔接'})
+Object.assign(toolName,{select:'挑选参考片段',reselect:'重选参考',transfer:'参考谱仿写检查通过',adapt:'改写检查通过',join:'前后段衔接检查通过'})
 stageName.compose='乐句编排'
 stageName.drum_listen='听辨鼓组'
-stageName.voice_route='核对声部归属'
-Object.assign(stageName,{sound_plan:'选择采音乐器',sound_pick:'盲听分轨',sound_mark:'视听采音',sound_check:'回听调点'})
-Object.assign(toolName,{targets:'安排音色',pick:'盲听选择',mark:'连续采音'})
+stageName.voice_route='核对音符对应的声部'
+Object.assign(stageName,{sound_plan:'选择采音乐器',sound_pick:'盲听分轨',sound_mark:'结合音乐和画面标记采音点',sound_check:'回听并调整采音点'})
+Object.assign(toolName,{targets:'安排音色',pick:'选择分轨',mark:'连续采音'})
 stageName.voice_plan='确定采音声部'
 stageName.voice_check='单声部复听'
 stageName.sample_done='采音完成'
-Object.assign(toolName,{drum_listen:'听辨鼓组',route:'复核分轨',voice_plan:'选定声部',voice_check:'分轨复核'})
-stageName.sample='听音定点'
+Object.assign(toolName,{drum_listen:'听辨鼓组',route:'核对分轨',voice_plan:'选定声部',voice_check:'核对分轨'})
+stageName.sample='听音并标记起点'
 stageName.sample_review='全曲采音确认'
-Object.assign(toolName,{sample:'采音拟定',resample:'重听整段',lock:'采音已锁定'})
-stageName.layout='全曲乐句设计'
-toolName.layout='全曲乐句设计'
-Object.assign(toolName,{compose:'段落创作',search:'调整检索'})
+Object.assign(toolName,{sample:'拟定采音点',resample:'重听整段',lock:'采音点已确定'})
+stageName.layout='规划全曲乐句'
+toolName.layout='规划全曲乐句'
+Object.assign(toolName,{compose:'段落创作',search:'调整搜索条件'})
 toolName.design='逐段设计'
-Object.assign(toolName,{rehearse:'对照试写',phrasing:'比较乐句',tone:'配置定调',retone:'重新定调',lyrics:'歌词识别'})
+Object.assign(toolName,{rehearse:'参照谱例试写',phrasing:'比较乐句',tone:'确定谱面风格',retone:'重新选择谱面风格',lyrics:'歌词识别'})
 export function mount(ctx){
   const {$,api,post,el,button,dialog,modal,toast,stop,present,locate,stamp,setup,pid,desk,m,providerFields,rememberModel,selectProject,configure,feed,article,provider,refresh}=ctx
   let job=desk.goal,active=job?.status==='running',waiting=false,last='',historyCount=0,timer
@@ -33,28 +33,28 @@ export function mount(ctx){
     const fork=Boolean(job||desk.requiresCopy||desk.events.length||desk.state.simai.trim())
     const codex=provider()?.kind==='codex'
     const spectra=(provider()?.model||setup.model)==='claude-fable-5-2-official'&&(provider()?.provider||setup.provider)==='api.tensoris.ai'
-    dialog(fork?'在副本中创作':'创作完整草稿',
+    dialog(fork?'在副本中创作':'生成全曲草稿',
       '<p id="target"></p><label>创作目标<textarea id="brief" maxlength="5000" required></textarea></label>'+
-      '<label>监督方式<select id="supervise"><option value="auto">全自动</option><option value="review">逐阶段审核</option></select></label>'+
-      '<label>配置参考<select id="knowledgeMode"><option value="off">关闭</option><option value="local">本地索引</option><option value="online">本地索引及在线转录</option></select></label>'+
+      '<label>审核方式<select id="supervise"><option value="auto">全自动</option><option value="review">分阶段审核</option></select></label>'+
+      '<label>参考谱来源<select id="knowledgeMode"><option value="off">关闭</option><option value="local">本地资料库</option><option value="online">本地资料库和在线转录</option></select></label>'+
       '<p id="knowledgeHint"></p><label id="excludeBox" hidden>额外排除的曲名（可选）<input id="excludeSong" maxlength="128"></label>'+
       '<fieldset id="arrangementControls"><legend>编排</legend>'+
-      '<label id="reuseOnsetsLabel"><input type="checkbox" id="reuseOnsets" checked>沿用工程采音参考，跳过重新采音</label>'+
+      '<label id="reuseOnsetsLabel"><input type="checkbox" id="reuseOnsets" checked>使用本工程中已有的采音点</label>'+
       '<label><input type="checkbox" id="pauseAtOnsets">采音后暂停，先在采音工作台核对</label>'+
-      '<label>采音输入<select id="listeningInput"><option value="auto">自动 · 目标分轨＋波形＋频谱</option><option value="wave">目标分轨＋波形</option><option value="spec">目标分轨＋波形＋频谱</option><option value="fourwave">原四轨＋波形</option><option value="four">原四轨＋波形＋频谱</option><option value="plain">目标分轨 · 仅音频</option></select></label>'+
-      '<label>谱风　<output id="styleText"></output><input type="range" id="draftStyle" min="0" max="100" step="1" value="60"></label>'+
-      '<p>0 纯键 · 60 综合 · 100 星星主导</p>'+
-      '<label>体力预算　<output id="loadText"></output><input type="range" id="draftStamina" min="0" max="100" value="50"></label>'+
+      '<label>采音输入<select id="listeningInput"><option value="auto">自动 · 模型选择分轨＋波形＋频谱</option><option value="wave">模型选择分轨＋波形</option><option value="spec">模型选择分轨＋波形＋频谱</option><option value="fourwave">默认四分轨＋波形</option><option value="four">默认四分轨＋波形＋频谱</option><option value="plain">模型选择分轨 · 仅音频</option></select></label>'+
+      '<label>谱面风格　<output id="styleText"></output><input type="range" id="draftStyle" min="0" max="100" step="1" value="60"></label>'+
+      '<p>综合配置占目标谱面的比例，0为纯键盘，100为纯星星</p>'+
+      '<label>体力要求　<output id="loadText"></output><input type="range" id="draftStamina" min="0" max="100" value="50"></label>'+
       '<label>改写幅度<select id="draftAutonomy"><option value="low">低</option><option value="balanced" selected>平衡</option><option value="high">不限</option></select></label>'+
-      '<label><input type="checkbox" id="allowCustomSlideStart">允许有明确引导的滑轨采用非一拍启动</label></fieldset>'+
-      '<label><input type="checkbox" id="useStems">本地分轨</label>'+
+      '<label><input type="checkbox" id="allowCustomSlideStart">允许有明确引导的Silde启动拍修改</label></fieldset>'+
+      '<label><input type="checkbox" id="useStems">在本机分离音轨</label>'+
       '<label><input type="checkbox" id="useLyrics">发送本地识别的歌词及时间戳</label>'+
       '<p id="lyricsHint"></p>'+
-      '<label><input type="checkbox" id="usePeer">独立审谱（额外消耗额度）</label>'+
-      '<label><input type="checkbox" id="audioShare">'+(spectra?'发送原曲与回放混音的波形和频谱图（当前接口未能识别 WAV）':'发送原曲及判定音混音的单声道音频给模型')+'</label>'+
-      '<label><input type="checkbox" id="imageShare" required>发送 BGA 采样画面和 MiaCode 渲染帧进行复核</label>'+
-      '<p>任务持续消耗模型额度，关闭网页后仍会运行。不发送音频时，模型仍能看到声音特征。</p>'+
-      (fork?'<p>副本沿用素材、记忆和配置，原谱与对话保留在原工程。</p>':''),
+      '<label><input type="checkbox" id="usePeer">启用独立审谱（消耗额外模型额度）</label>'+
+      '<label><input type="checkbox" id="audioShare">'+(spectra?'警告：当前无法识别 WAV 音频，模型将丢失音频输入（仍可通过波形图和频谱图输入启动任务）':'为模型提供多音频声道和判定音叠加（默认开启）')+'</label>'+
+      '<label><input type="checkbox" id="imageShare" required>为模型提供视频帧和谱面预览帧图像（默认开启）</label>'+
+      '<p>注意：任务进行时将会持续消耗模型额度，<strong>关闭软件窗口不会终止任务</strong>，要暂停或终止，请点击「暂停创作」或「终止任务」</p>'+
+      (fork?'<p>将自动创建本工程的副本，并在副本中启动自动制谱任务。</p>':''),
       fork?'创建副本并启动':'启动任务',async()=>{
         const r=await post(fork?'fork':'start',{...providerFields(),knowledge:$('knowledgeMode').value,excludeSong:$('excludeSong').value,engine:'llm',task:$('brief').value,mode:$('supervise').value,
           pauseAfterSampling:$('pauseAtOnsets').checked,useOnsets:$('reuseOnsets').checked,
@@ -70,7 +70,7 @@ export function mount(ctx){
       const x=Number($('draftStyle').value),points=[[0,0],[40,8],[60,20],[80,50],[95,90],[100,100]]
       let n=points.findIndex(p=>p[0]>=x),s=0
       if(n>0){const [a,b]=points[n-1],[c,d]=points[n];s=Math.round(b+(x-a)*(d-b)/(c-a))}
-      $('styleText').textContent=x===0?'纯键':'综合 ≥ '+x+'% · 主导 ≥ '+s+'%'
+      $('styleText').textContent=x===0?'纯键盘':'综合比例 ≥ '+x+'% · 星星比例 ≥ '+s+'%'
       const v=Number($('draftStamina').value)
       $('loadText').textContent=(v===50?'标准':v<50?'偏轻':'偏强')+' · '+v
     }
@@ -83,8 +83,8 @@ export function mount(ctx){
       $('arrangementControls').hidden=mode.disabled||mode.value==='off'
       $('excludeBox').hidden=mode.value==='off'
       $('knowledgeHint').textContent=desk.disabled.includes('knowledge')?'已在「记忆与工具」中禁用资料库。'
-        :!desk.segmentAvailable?'未安装片段索引，将使用乐句编排。'
-        :mode.value==='off'?'':('异曲参考会发送给模型。'+(desk.studyPins?.length?'已固定 '+desk.studyPins.length+' 段。':''))
+        :!desk.segmentAvailable?'警告：配置资料库为空或无效，任务将在无参考谱面的条件下启动'
+        :mode.value!=='off'&&desk.studyPins?.length?'已固定 '+desk.studyPins.length+' 段。':''
     }
     mode.onchange()
     $('useStems').disabled=!desk.stemAvailable||desk.disabled.includes('stem')
@@ -94,7 +94,7 @@ export function mount(ctx){
     if($('engine').value==='llm'){
       $('target').textContent=(codex?'Codex · ':'API · ')+(provider()?.model||setup.model)
     }else{
-      $('target').textContent='请先选择模型。连接后可继续设置创作目标，确认后才会启动。'
+      $('target').textContent='请先连接并配置模型'
       const next=$('buttons').querySelector('[type=submit]')
       next.type='button';next.textContent='选择模型并继续'
       $('form').onsubmit=e=>{e.preventDefault();next.click()}
@@ -113,7 +113,7 @@ export function mount(ctx){
         },{once:true})
       }
     }
-    $('brief').value=$('message').value.trim()||'根据音乐与画面创作一份完整的舞萌 MASTER 谱面。自主决定采音、手法、编排和等级，复核并修改到满意。'
+    $('brief').value=$('message').value.trim()||'结合音乐和画面写一份完整的舞萌 MASTER 谱面，自选采音、谱面配置和等级。完成后检查节奏、手顺和难度，修改有问题的段落。'
     $('audioShare').checked=codex&&provider()?.audio!==false
     $('audioShare').disabled=codex&&provider()?.audio===false
     function updateInput(){
@@ -126,7 +126,7 @@ export function mount(ctx){
   $('create').onclick=start
   function actionLabel(j){
     if(j.status==='review')return '审核 · '+(stageName[j.checkpoint]||'本阶段')
-    if(j.status==='complete')return '全曲复核完成'
+    if(j.status==='complete')return '全曲检查完成'
     if([8,9,10].includes(j.arrangementVersion)&&['transfer','adapt'].includes(j.stage))return j.stage==='transfer'?'整段仿写':'贴歌改写'
     return stageName[j.stage]||j.stage
   }
@@ -215,7 +215,7 @@ export function mount(ctx){
       return
     }
     if(j.analysis){
-      box.append(el('h3','素材理解'),el('p',j.analysis.summary),el('p',j.analysis.observations))
+      box.append(el('h3','分析音乐和画面'),el('p',j.analysis.summary),el('p',j.analysis.observations))
       if(Array.isArray(j.analysis.arc)){
         const arc=el('details')
         arc.append(el('summary','音乐起伏与动作设想'))
@@ -260,9 +260,6 @@ export function mount(ctx){
           }
           box.append(sketches)
         }
-      }
-      if(j.phraseEvidence && j.phraseRevision===j.revision){
-        box.append(el('p','每四拍按起音时刻计数，同押计一次。实际手序请看双手模拟。'))
       }
       j.plan.segments.forEach((seg,i)=>{
         const d=el('div','','piece')
@@ -314,7 +311,7 @@ export function mount(ctx){
             el('p',t.reason),el('p','保留　'+t.preserve.join(' / ')))
           for(const [phase,r] of Object.entries(t.reports||{})){
             const detail=el('details')
-            detail.append(el('summary',stageName[phase]+'　'+(r.passed?'通过':'退回')+' · 对原型 '+r.alignment+'%'+(r.againstStrict!=null?' · 对严迁 '+r.againstStrict+'%':'')),
+            detail.append(el('summary',stageName[phase]+'　'+(r.passed?'通过':'退回')+' · 对原型 '+r.alignment+'%'+(r.againstStrict!=null?' 仿写匹配度 '+r.againstStrict+'%':'')),
               el('p','次序 '+r.order+'%　物件 '+r.types+'%　位置 '+r.positions+'%'),
               el('p','最低窗口　第 '+r.weakest.bars.join('–')+' 小节 · '+r.weakest.alignment+'%'),
               el('p','实际 / 参考　'+Object.entries(r.referenceRoles).map(([k,n])=>k+' '+(r.actualRoles[k]||0)+'/'+n).join('　')),
@@ -338,7 +335,7 @@ export function mount(ctx){
           const report=j.auditRevision===j.revision && j.configurationAudit?.[i]
           if(report && !pending){
             const detail=el('details')
-            detail.append(el('summary','查看本段测量和作者复核'))
+            detail.append(el('summary','查看本段统计和复查意见'))
             for(const [tag,bars] of Object.entries(report.tagBars))detail.append(el('p',tag+'　'+(bars.length?'第 '+bars.join('、')+' 小节':'未自动识别')))
             const motion=report.signals.slides
             if(motion)detail.append(el('p','滑行时长　'+Object.entries(motion.travelBeats).map(([k,v])=>k+' 拍 × '+v).join('　')))
@@ -409,7 +406,7 @@ export function mount(ctx){
   }
   function interrupt(){
     const step=job.actions.length
-    dialog('中断当前模型请求？','<p>将丢弃本次未完成的回复，已保存的段落和采音进度会保留。恢复时将重新请求这一步，服务商可能仍会计费。</p>',
+    dialog('中断当前模型请求？','<p>将丢弃本次未完成的回复，已保存的段落和采音进度会保留。</p>',
       '中断并暂停',()=>requestPause(true,step))
   }
   function feedback(){
@@ -422,15 +419,15 @@ export function mount(ctx){
     const codex=job.connection==='codex'
     dialog(done?'继续改进':resume?'继续全曲创作':'阶段审核与反馈',
       '<p id="resumeSummary"></p>'+
-      '<p id="lastReview"></p><label>意见与建议<textarea id="feedback" maxlength="5000" placeholder="例如，第 2 段末尾保留停顿，重新听一下鼓花。"></textarea></label>'+
+      '<p id="lastReview"></p><label>修改意见<textarea id="feedback" maxlength="5000" placeholder="例如：重新修改第二段末尾的停顿"></textarea></label>'+
       '<label>下一步<select id="decision"></select></label>'+
       '<label id="partBox">指定段落<select id="part"></select></label>'+
       (job.sampling?.locked?'<button id="openSampling" type="button">打开采音工作台</button>':'')+
-      (job.arrangementVersion===10&&hasParts?'<label id="useEditBox"><input type="checkbox" id="useEdited">返修采用最新工程采音参考（需要整谱复检）</label>':'')+
-      '<label>接下来的监督方式<select id="mode"><option value="auto">全自动</option><option value="review">逐阶段审核</option></select></label>',
+      (job.arrangementVersion===10&&hasParts?'<label id="useEditBox"><input type="checkbox" id="useEdited">修改时使用最新采音点（需重新检查全曲）</label>':'')+
+      '<label>后续审核方式<select id="mode"><option value="auto">全自动</option><option value="review">分阶段审核</option></select></label>',
       '确认并继续',async()=>{
         const action=$('decision').value
-        if(!codex&&(action!=='approve'||job.stage!=='done')&&(!modelReadyForReview()||provider()?.kind==='codex'))throw Error('请先在模型接入中选用本任务的 API 和模型')
+        if(!codex&&(action!=='approve'||job.stage!=='done')&&(!modelReadyForReview()||provider()?.kind==='codex'))throw Error('请先连接并配置模型')
         const connection=codex?{connection:'codex',codexModel:job.model}:providerFields()
         await post(action,{...connection,engine:'llm',step,session,
           section:action==='revise'?$('part').value||undefined:undefined,
@@ -455,7 +452,7 @@ export function mount(ctx){
     if(!resume)$('feedback').value=$('message').value
     sectionSelect('part',Math.max(0,(job.accepted?.at(-1)||job.index+1)-1))
     if(!done)$('buttons').prepend(button('结束任务…',()=>{
-      dialog('结束全曲创作？','<p>结束后无法从此任务继续。工程将保留当前版本，未写入正文的段落仅保存在任务记录中。若要稍后继续，请取消并保持暂停。</p>',
+      dialog('结束全曲创作？','<p>模型正在工作，谱面需要等到所有片段完成后才可以预览。想中断并稍后继续，请选择暂停。如选择结束任务，结束后无法恢复。</p>',
         '确认结束任务',async()=>{await post('stop',{session,step});await refreshTask()})
     },'warning'))
   }
@@ -482,7 +479,7 @@ export function mount(ctx){
       if(active&&pausing&&interruptible&&!submitting)row.append(button('中断本次请求',interrupt,'warning'))
     }
     box.append(row)
-    if(active&&pausing)box.append(el('div','已请求暂停。当前操作完成后会保存结果，不再开始下一步。','taskNote'))
+    if(active&&pausing)box.append(el('div','正在暂停，需等待最后一步操作完成，请勿关闭程序','taskNote'))
     else if(active&&modelProgress)box.append(el('div',modelProgress,'taskNote'))
     if(status==='interrupted')box.append(el('div','上次服务已退出。可从最后保存的步骤恢复。','taskNote'))
     const part=job.plan?.segments[job.index],saved=job.parts.filter(Boolean).length
